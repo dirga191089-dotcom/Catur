@@ -1822,6 +1822,53 @@ function buildQuests(){
   const bullet = (g.byClass.bullet||0);
   const q = [];
 
+  // ── KURIKULUM: kalau termuat, quest mengikuti sesi hari ini ──
+  kurEnsure();
+  const _KD = (typeof kurHari==="function") ? kurHari() : null;
+  if(_KD){
+    const _kt = kurPuzzleTarget(_KD);
+    if(S.cfg.lichess && _kt) q.push({ auto:true, ok: pz >= _kt, now:pz, goal:_kt, total:true,
+      t: tr("Selesaikan {a} puzzle",{a:_kt}), src: tr("Kurikulum hari ini \u2014 terverifikasi otomatis dari Lichess") });
+    const _blk = _KD.blok || [];
+    const _nP = _blk.filter(b=>/partai|ronde/i.test(b[2]||"")).length;
+    if(_nP>0) q.push({ auto:true, ok: rapid >= _nP, now:rapid, goal:_nP,
+      t: tr("Main {a} partai tempo standar",{a:_nP}), src: tr("Kurikulum \u2014 dari blok partai hari ini") });
+    // Jalur materi -> tema puzzle Lichess (terverifikasi otomatis, 5 puzzle)
+    const _hk = temaHitung(dk), _MT = 5;
+    _blk.forEach((b,i)=>{ const keg=b[2]||""; if(/puzzle/i.test(keg) || /partai|ronde/i.test(keg)) return;
+      const idx=500+i;
+      const slug = /materi/i.test(keg) ? kurTemaSlug(_KD) : null;
+      const _op = /materi/i.test(keg) ? kurOpeningTag(_KD) : null;
+      if(slug){
+        const _nmOp = _op ? _op.replace(/_/g," ") : null;
+        const label = tr("{a}: {b} puzzle {c}", {a:keg, b:_MT, c:(_nmOp || temaNama(slug))});
+        const _srcOp = _op ? (" \u2014 " + tr("latih di lichess.org/training/{a}", {a:_op})) : "";
+        if(_hk && _op){ const now=_hk[_op]||0;
+          q.push({ auto:true, tema:_op, ok: now>=_MT, now, goal:_MT, t:label,
+            src: esc(b[3]||"") + _srcOp + " \u2014 " + tr("terverifikasi dari tag pembukaan Lichess") });
+        } else if(_hk){ const now=_hk[slug]||0;
+          q.push({ auto:true, tema:slug, ok: now>=_MT, now, goal:_MT, t:label,
+            src: esc(b[3]||"") + " \u2014 " + tr("terverifikasi dari tema Lichess") });
+        } else if(_op){
+          q.push({ auto:false, tema:_op, idx, ok: !!(S.checks[dk]||{})["m"+idx], t:label,
+            src: esc(b[3]||"") + _srcOp + " \u2014 " + tr("butuh backend tema untuk verifikasi") });
+        } else {
+          q.push({ auto:false, tema:slug, idx, ok: !!(S.checks[dk]||{})["m"+idx], t:label,
+            src: esc(b[3]||"") + " \u2014 " + tr("butuh backend tema untuk verifikasi") });
+        }
+        return;
+      }
+      q.push({ auto:false, idx, ok: !!(S.checks[dk]||{})["m"+idx],
+        t: keg, src: (b[3]||"") + (b[1]?(" \u00b7 "+b[1]+"m"):"") + " \u2014 " + tr("dicentang pelatih/orang tua") });
+    });
+    q.push({ auto:true, ok: bullet <= T.bulletMax, now:bullet, goal:T.bulletMax, invert:true,
+      t: T.bulletMax === 0 ? tr("Tidak main bullet") : tr("Bullet maksimal {a} partai",{a:T.bulletMax}),
+      src: tr("Bullet merusak kalkulasi anak. Ini pagar, bukan target.") });
+    q.push({ auto:true, ok: g.total <= T.gameMax, now:g.total, goal:T.gameMax, invert:true,
+      t: tr("Total partai maksimal {a}",{a:T.gameMax}), src: tr("Pagar anti-tilt: bermain berlebihan setelah kalah menurunkan rating.") });
+    return q.sort((a,b) => (a.invert?1:0) - (b.invert?1:0));
+  }
+
   if(S.cfg.lichess && T.puzzle > 0) q.push({ auto:true, ok: pz >= T.puzzle, now:pz, goal:T.puzzle, total:true,
     t:tr("Selesaikan {a} puzzle",{a:T.puzzle}), src:tr("Lichess — terverifikasi otomatis") });
 
@@ -3812,6 +3859,69 @@ const TEMA = {
   short:"Taktik pendek", long:"Kalkulasi panjang", veryLong:"Kalkulasi sangat panjang",
   oneMove:"Satu langkah", healthyMix:"Campuran seimbang",
 };
+/* Materi kurikulum (Bahasa Indonesia) -> slug tema Lichess yang SPESIFIK.
+   Dicocokkan dari kata kunci judul materi; kalau tak ada yang cocok, jatuh ke
+   tema fase (opening/middlegame/endgame) sesuai jalur hari itu. */
+const KUR_TEMA = [
+  [/fork|garpu/i, "fork"],
+  [/pin mutlak|pin relatif|\bpin\b|terpaku/i, "pin"],
+  [/skewer/i, "skewer"],
+  [/discovered attack|serangan terbuka/i, "discoveredAttack"],
+  [/discovered check|double check|skak ganda/i, "doubleCheck"],
+  [/mat baris belakang|back ?rank/i, "backRankMate"],
+  [/mat terkurung|smothered/i, "smotheredMate"],
+  [/menyingkirkan penjaga|capturing defender/i, "capturingDefender"],
+  [/deflection|decoy|pengalihan|pemancingan/i, "deflection"],
+  [/zwischenzug|intermezzo|langkah antara/i, "intermezzo"],
+  [/desperado|korban|sacrifice|pengorbanan/i, "sacrifice"],
+  [/buah terjebak|trapped/i, "trappedPiece"],
+  [/bidak menggantung|hanging/i, "hangingPiece"],
+  [/zugzwang|triangulasi/i, "zugzwang"],
+  [/langkah sunyi|quiet move/i, "quietMove"],
+  [/pertahanan|bertahan|defensive/i, "defensiveMove"],
+  [/sinar-?x|x-?ray/i, "xRayAttack"],
+  [/promosi|underpromotion/i, "promotion"],
+  [/pion lolos|pion maju|advanced pawn|breakthrough/i, "advancedPawn"],
+  [/serangan ganda menteri|serangan dua gajah|serangan raja|raja rokade|raja terbuka/i, "exposedKing"],
+  [/mat 1|mat satu/i, "mateIn1"],
+  [/mat raja \+ menteri|mat raja \+ benteng|mat dua benteng|mat dua gajah|teknik tangga|mat kail|mat arab|mat anastasia|mat boden/i, "mate"],
+  [/endgame benteng|benteng melawan pion|posisi lucena|posisi philidor|vancura|benteng di belakang pion|pion f dan h/i, "rookEndgame"],
+  [/endgame pion|oposisi|petak kunci|k\+p vs k|rule of the square|pion benteng/i, "pawnEndgame"],
+  [/endgame menteri|menteri melawan pion/i, "queenEndgame"],
+  [/endgame gajah|gajah warna sama|gajah beda warna|dua gajah/i, "bishopEndgame"],
+  [/kuda melawan pion|endgame kuda/i, "knightEndgame"],
+  [/kalkulasi rentetan|kalkulasi|candidate moves|protokol cct|pohon analisis|visualisasi/i, "long"],
+];
+/* Materi pembukaan -> tag pembukaan Lichess (lichess.org/training/<Tag>).
+   Tag ini nyata di database puzzle Lichess (kolom OpeningTags). */
+const KUR_OPENING = [
+  [/italian/i, "Italian_Game"],
+  [/two knights/i, "Italian_Game_Two_Knights_Defense"],
+  [/ruy lopez/i, "Ruy_Lopez"],
+  [/scotch/i, "Scotch_Game"],
+  [/caro-?kann/i, "Caro-Kann_Defense"],
+  [/prancis|french/i, "French_Defense"],
+  [/sisilia|sicilian/i, "Sicilian_Defense"],
+  [/queen'?s gambit declined|qgd/i, "Queens_Gambit_Declined"],
+  [/queen'?s gambit/i, "Queens_Gambit"],
+  [/nimzo-?indian/i, "Nimzo-Indian_Defense"],
+  [/london/i, "London_System"],
+  [/gambit raja|king'?s gambit/i, "Kings_Gambit"],
+  [/scholar|f7 dini/i, "Italian_Game"],
+  [/colle/i, "Colle_System"],
+  [/trompowsky/i, "Trompowsky_Attack"],
+];
+function kurOpeningTag(D){
+  const teks = (D && (D.mat || "")) + " " + ((D && D.materi && D.materi.Opening) || "");
+  for(const [re, tag] of KUR_OPENING){ if(re.test(teks)) return tag; }
+  return null;
+}
+function kurTemaSlug(D){
+  const teks = (D && (D.mat || "")) + " " + ((D && D.materi && D.materi[D.jalur]) || "");
+  for(const [re, slug] of KUR_TEMA){ if(re.test(teks)) return slug; }
+  const fase = { Opening:"opening", Endgame:"endgame", Taktik:"middlegame", Strategi:"middlegame" };
+  return (D && fase[D.jalur]) || null;
+}
 const temaUrl = t => "https://lichess.org/training/" + t;
 const temaNama = t => tr(TEMA[t] || t);
 
