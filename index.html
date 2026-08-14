@@ -2229,10 +2229,36 @@ async function ujiKoneksi(){
    bahan obrolan, bukan penghakiman. Sengaja hanya 3 pilihan: anak lelah setelah
    kalah, dan daftar panjang tidak akan diisi jujur. */
 const REFLEKSI = [
-  { id:"cepat",  emo:"\ud83c\udfc3", teks:"Saya main terlalu terburu-buru" },
-  { id:"hitung", emo:"\ud83e\udde0", teks:"Saya salah hitung taktik/ancaman" },
-  { id:"lelah",  emo:"\ud83e\udd71", teks:"Saya sedang lelah/jenuh" },
+  // Positif
+  { id:"tenang",  emo:"\ud83d\ude0c", teks:"Saya bermain tenang dan sabar" },
+  { id:"paham",   emo:"\ud83d\udca1", teks:"Saya paham rencana saya hari ini" },
+  { id:"temuan",  emo:"\ud83c\udfaf", teks:"Saya menemukan langkah bagus" },
+  { id:"bangkit", emo:"\ud83d\udcaa", teks:"Saya kalah tapi tidak menyerah" },
+  { id:"senang",  emo:"\ud83d\ude04", teks:"Saya senang bermain hari ini" },
+  { id:"belajar", emo:"\ud83d\udcda", teks:"Saya belajar hal baru" },
+  // Netral
+  { id:"biasa",   emo:"\ud83d\ude10", teks:"Biasa saja, tidak istimewa" },
+  { id:"sulit",   emo:"\u2696\ufe0f", teks:"Lawannya kuat, saya sudah berusaha" },
+  // Perlu diperbaiki
+  { id:"cepat",   emo:"\ud83c\udfc3", teks:"Saya main terlalu terburu-buru" },
+  { id:"hitung",  emo:"\ud83e\udde0", teks:"Saya salah hitung taktik/ancaman" },
+  { id:"gugup",   emo:"\ud83d\ude2c", teks:"Saya gugup atau tidak fokus" },
+  { id:"lelah",   emo:"\ud83e\udd71", teks:"Saya sedang lelah/jenuh" },
 ];
+const REFLEKSI_JAWAB = {
+  tenang:  "Tenang itu senjata. Pemain yang sabar melihat lebih banyak.",
+  paham:   "Punya rencana itu setengah kemenangan. Pertahankan kebiasaan ini.",
+  temuan:  "Menemukan langkah bagus itu hasil latihan, bukan kebetulan.",
+  bangkit: "Kalah tanpa menyerah justru yang membentuk pemain kuat.",
+  senang:  "Senang bermain itu bahan bakar terbaik. Jaga rasa itu.",
+  belajar: "Satu hal baru tiap hari menumpuk jadi kekuatan besar.",
+  biasa:   "Hari biasa juga bagian dari perjalanan. Besok kesempatan baru.",
+  sulit:   "Melawan yang lebih kuat bikin cepat pintar. Sudah berusaha itu cukup.",
+  cepat:   "Wajar kok. Besok coba tahan napas 10 detik sebelum melangkah.",
+  hitung:  "Salah hitung itu bagian belajar. Puzzle hari ini akan membantu.",
+  gugup:   "Gugup tandanya kamu peduli. Tarik napas, papannya tetap sama.",
+  lelah:   "Terima kasih sudah jujur. Istirahat juga bagian dari latihan."
+};
 function refleksiHari(dk){ return (S.refleksi || {})[dk || todayKey()] || null; }
 function setRefleksi(id){
   S.refleksi = S.refleksi || {};
@@ -2251,6 +2277,9 @@ function kartuRefleksi(){
       ${REFLEKSI.map(r => `<button class="refl-b${pilih===r.id?" on":""}" data-refl="${r.id}">
         <span class="refl-e">${r.emo}</span><span>${tr(r.teks)}</span></button>`).join("")}
     </div>
+    ${pilih && REFLEKSI_JAWAB[pilih] ? `<div style="margin-top:12px;padding:12px 14px;background:var(--navy);color:#fff;border-radius:6px;border-left:3px solid var(--gold)">
+      <div style="font-family:var(--mono);font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--gold);margin-bottom:5px">${tr("Kata pelatih")}</div>
+      <div style="font-size:13.5px;line-height:1.5">${tr(REFLEKSI_JAWAB[pilih])}</div></div>` : ""}
   </section>`;
 }
 /* Bandingkan pengakuan anak dengan data mesin. Tujuannya BUKAN membuktikan anak
