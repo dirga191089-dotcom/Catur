@@ -1896,9 +1896,9 @@ function buildQuests(){
 /* Fungsi, bukan konstanta: kalau dievaluasi sekali saat muat, label tab akan
    membeku di bahasa awal dan tidak ikut berganti. */
 const TABS = () => ({
-  anak:    [["misi",tr("Misi hari ini")], ["progres",tr("Perkembanganku")]],
+  anak:    [["misi",tr("Misi hari ini")], ["progres",tr("Perkembanganku")], ["kurikulum",tr("Kurikulum")]],
   ortu:    [["ringkasan",tr("Ringkasan")], ["partai",tr("Partai & Analisa")], ["patuh",tr("Kepatuhan")], ["laporan",tr("Laporan")]],
-  pelatih: [["ringkasan",tr("Ringkasan")], ["nilai",tr("Penilaian & Rencana")], ["partai",tr("Partai & Analisa")], ["patuh",tr("Kepatuhan")], ["laporan",tr("Laporan")]],
+  pelatih: [["ringkasan",tr("Ringkasan")], ["nilai",tr("Penilaian & Rencana")], ["partai",tr("Partai & Analisa")], ["patuh",tr("Kepatuhan")], ["kurikulum",tr("Kurikulum")], ["laporan",tr("Laporan")]],
 });
 const TONE = { ok:"var(--ok)", warn:"var(--warn)", no:"var(--no)", teal:"var(--gold)",
                coral:"var(--gold-lite)", sky:"var(--navy)", gold:"var(--gold)", carbon:"var(--navy)" };
@@ -2236,10 +2236,58 @@ function refleksiVsMesin(dk){
   return { pilih, catatan, cocok, persen, cepatSalah, dalamSalah };
 }
 
+let _KUR=null, _kurLoad=false;
+function _kurFlatten(j){ const d=[]; (j.weeks||[]).forEach(w=>{ (w.hari||[]).forEach(h=>{ d.push({t:w.tahun,p:w.pekan,tipe:w.tipe,pass:w.pass,materi:w.materi,nama:h.nama,jalur:h.jalur,mat:h.materi,menit:h.menit,blok:h.blok||[]}); }); }); return d; }
+function _kurAnchor(){ if(S.cfg && S.cfg.kurMulai && /^\d{4}-\d{2}-\d{2}$/.test(S.cfg.kurMulai)) return S.cfg.kurMulai; const d=new Date(); d.setHours(0,0,0,0); const wd=(d.getDay()+6)%7; d.setDate(d.getDate()-wd); return dayKey(d); }
+function _kurIdx(){ const a=_kurAnchor().split("-").map(Number); const A=new Date(a[0],a[1]-1,a[2]); A.setHours(0,0,0,0); const T=new Date(); T.setHours(0,0,0,0); return Math.round((T-A)/864e5); }
+function kurEnsure(){ if(_KUR===null && !_kurLoad){ _kurLoad=true; fetch("./kurikulum-varisha.json",{cache:"force-cache"}).then(r=>{ if(!r.ok) throw 0; return r.json(); }).then(j=>{ _KUR=_kurFlatten(j); render(); }).catch(()=>{ _KUR="ERR"; render(); }); } }
+function kurHari(){ if(!Array.isArray(_KUR)) return null; const i=_kurIdx(); return (i>=0 && i<_KUR.length) ? _KUR[i] : null; }
+function _kurIdxForKey(k){ const a=_kurAnchor().split("-").map(Number); const A=new Date(a[0],a[1]-1,a[2]); A.setHours(0,0,0,0); const b=String(k).split("-").map(Number); const D=new Date(b[0],b[1]-1,b[2]); D.setHours(0,0,0,0); return Math.round((D-A)/864e5); }
+function kurTargetOn(k){ if(!Array.isArray(_KUR)) return null; const i=_kurIdxForKey(k); if(i<0||i>=_KUR.length) return null; return kurPuzzleTarget(_KUR[i]); }
+function kurPuzzleTarget(D){ let t=null; (D.blok||[]).forEach(b=>{ const mm=/(\d+)\s*soal/i.exec(b[3]||""); if(/puzzle/i.test((b[2]||"")+" "+(b[3]||"")) && mm) t=+mm[1]; }); return t; }
+function viewKurikulum(){
+  if(_KUR===null){
+    if(!_kurLoad){ _kurLoad=true;
+      fetch("./kurikulum-varisha.json",{cache:"force-cache"}).then(r=>{ if(!r.ok) throw 0; return r.json(); })
+        .then(j=>{ _KUR=_kurFlatten(j); render(); }).catch(()=>{ _KUR="ERR"; render(); });
+    }
+    return `<section class="box"><div class="empty">${tr("Memuat kurikulum\u2026")}</div></section>`;
+  }
+  if(_KUR==="ERR") return `<section class="box"><div id="lapDoc"><section style="margin:0"><p class="eyebrow">${tr("Kurikulum")}</p><h2>${tr("Gagal memuat kurikulum")}</h2><p class="sub">${tr("Pastikan file kurikulum-varisha.json ada di repo yang sama dengan index.html, lalu muat ulang keras.")}</p></section></div></section>`;
+  const idx=_kurIdx(), N=_KUR.length, a=_kurAnchor();
+  const badge=t=>({"Normal":"var(--gold-deep,#9A7B2E)","Konsolidasi":"#2e7d32","Tes Kuartal":"#b23","Turnamen":"#0A2342"}[t]||"var(--soft)");
+  if(idx<0) return `<section class="box"><div id="lapDoc"><div class="hero" style="margin:0"><p class="eyebrow" style="color:var(--gold)">${tr("Kurikulum")}</p><h1 class="verdict">${tr("Mulai")} <em>${a}</em></h1><p class="verdict-note">${tr("{n} hari lagi \u00b7 program 4 tahun, 208 pekan",{n:-idx})}</p></div></div></section>`;
+  if(idx>=N) return `<section class="box"><div id="lapDoc"><section style="margin:0"><p class="eyebrow">${tr("Kurikulum")}</p><h2>${tr("Program 4 tahun selesai \ud83c\udf89")}</h2></section></div></section>`;
+  const D=_KUR[idx];
+  let pzTarget=null;
+  D.blok.forEach(b=>{ const keg=(b[2]||"")+" "+(b[3]||""); const mm=/(\d+)\s*soal/i.exec(b[3]||""); if(/puzzle/i.test(keg) && mm) pzTarget=+mm[1]; });
+  const pzNow=puzzlesOn(dayKey(Date.now()));
+  const tercapai=pzTarget!=null && pzNow>=pzTarget;
+  const blokRows=D.blok.length ? D.blok.map(b=>`<tr><td class="num">${esc(String(b[0]))}</td><td class="num">${b[1]}m</td><td><b>${esc(b[2]||"")}</b><div class="lop">${esc(b[3]||"")}</div></td></tr>`).join("") : `<tr><td colspan="3">${tr("Libur \u2014 istirahat penuh")}</td></tr>`;
+  const mk=D.materi||{}; const trek=["Taktik","Endgame","Strategi","Opening","Klasik"];
+  const trekRows=trek.map(k=>`<tr><td style="font-weight:600">${tr(k)}</td><td>${esc(mk[k]||"\u2014")}</td></tr>`).join("");
+  const pekanHari=_KUR.filter(x=>x.t===D.t && x.p===D.p);
+  const strip=pekanHari.map(x=>`<span style="display:inline-block;padding:5px 9px;margin:2px;border-radius:3px;font-size:11px;${x.nama===D.nama?"background:var(--navy);color:#fff":"background:var(--paper);color:var(--ink);border:1px solid var(--rule)"}">${esc(x.nama.slice(0,3))} \u00b7 ${esc(x.jalur)}</span>`).join("");
+  const nm=(anakAktif()&&anakAktif().nama)||"";
+  return `<section class="box"><div id="lapDoc">
+    <div class="hero" style="margin:0 0 18px">
+      <div class="hero-top"><span>${tr("Kurikulum")} \u00b7 <b>${esc(nm)}</b></span><span>${tr("Tahun")} <b>${D.t}</b> \u00b7 ${tr("Pekan")} <b>${D.p}</b> / 208</span></div>
+      <p class="eyebrow" style="color:var(--gold);margin-top:12px">${esc(D.nama)} \u00b7 <span style="color:${badge(D.tipe)}">${esc(D.tipe)}</span> \u00b7 ${esc(D.pass)}</p>
+      <h1 class="verdict">${esc(D.jalur)}: <em>${esc(D.mat)}</em></h1>
+      <p class="verdict-note">${tr("Total")} ${D.menit} ${tr("menit")}${pzTarget!=null?` \u00b7 ${tr("Target puzzle")} ${pzTarget}`:""}</p>
+    </div>
+    ${pzTarget!=null?`<section style="margin:0 0 18px"><div class="lcard"><p class="cap">${tr("Sinkron dengan Varisha hari ini")}</p><div class="stat ${tercapai?"up":"down"}">${pzNow} / ${pzTarget}</div><p class="stat-lab">${tercapai?tr("Target puzzle kurikulum hari ini tercapai"):tr("Puzzle hari ini belum memenuhi target kurikulum")}</p></div></section>`:""}
+    <section style="margin:0 0 18px"><p class="eyebrow">${tr("Jadwal hari ini")}</p><h2>${tr("Blok latihan")}</h2><table class="lap"><tr><th class="num">${tr("Jam")}</th><th class="num">${tr("Durasi")}</th><th>${tr("Kegiatan")}</th></tr>${blokRows}</table></section>
+    <section style="margin:0 0 18px"><p class="eyebrow">${tr("Materi pekan ini")}</p><h2>${tr("Lima jalur")}</h2><table class="lap">${trekRows}</table></section>
+    <section style="margin:0"><p class="eyebrow">${tr("Pekan")} ${D.p}</p><h2>${tr("Tujuh hari")}</h2><div>${strip}</div>
+    <p class="sub" style="margin-top:10px;font-size:11px">${tr("Titik mulai program")}: ${a}. ${tr("Ubah di Pengaturan bila perlu.")}</p></section>
+  </div></section>`;
+}
 function viewMisi(){
   const dk = todayKey(), T = targets();
   const P = pelatih();
   const q = buildQuests();
+  kurEnsure(); const _kd = kurHari(); const _kpz = _kd ? kurPuzzleTarget(_kd) : null; const Tp = (_kpz!=null) ? _kpz : T.puzzle;
   const auto = q.filter(x=>x.auto), man = q.filter(x=>!x.auto);
   const done = q.filter(x=>x.ok).length;
   const pct = q.length ? done/q.length : 0;
@@ -2247,7 +2295,7 @@ function viewMisi(){
   const s = streakHari();
 
   const cincin = [
-    ring(T.puzzle ? pz/T.puzzle : 1, "var(--gold)", pz, "/ " + T.puzzle, tr("Puzzle"), T.puzzle ? pz>=T.puzzle : true),
+    ring(Tp ? pz/Tp : 1, "var(--gold)", pz, "/ " + Tp, tr("Puzzle"), Tp ? pz>=Tp : true),
     ring(T.rapid ? (g.byClass.rapid||0)/T.rapid : 1, "var(--navy)", g.byClass.rapid||0, "/ " + T.rapid, tr("Partai rapid"), (g.byClass.rapid||0)>=T.rapid),
     ring(Math.min(1, g.total/Math.max(1,T.gameMax)), g.total>T.gameMax?"var(--no)":"var(--soft)", g.total, tr("maks {a}",{a:T.gameMax}), tr("Total partai"), g.total<=T.gameMax),
     ring(Math.min(1, s/7), "var(--gold-lite)", s, tr("hari"), tr("Runtun"), s>=7),
@@ -2275,6 +2323,14 @@ function viewMisi(){
     <div class="track"><i data-w="${Math.round(pct*100)}%"></i></div>
     <div class="rings">${cincin}</div>
   </div>
+
+  ${_kd ? `<section class="box"><div id="lapDoc"><section style="margin:0">
+    <p class="eyebrow">${tr("Tugas kurikulum hari ini")}</p>
+    <h2>${esc(_kd.jalur)}: ${esc(_kd.mat)}</h2>
+    <p class="sub">${tr("Tahun")} ${_kd.t} \u00b7 ${tr("Pekan")} ${_kd.p} \u00b7 ${esc(_kd.nama)} \u00b7 ${esc(_kd.tipe)}${_kpz!=null?` \u00b7 ${tr("Target puzzle")} ${_kpz}`:""}</p>
+    <table class="lap"><tr><th class="num">${tr("Jam")}</th><th class="num">${tr("Durasi")}</th><th>${tr("Kegiatan")}</th></tr>
+    ${(_kd.blok||[]).map(b=>`<tr><td class="num">${esc(String(b[0]))}</td><td class="num">${b[1]}m</td><td><b>${esc(b[2]||"")}</b><div class="lop">${esc(b[3]||"")}</div></td></tr>`).join("") || `<tr><td colspan="3">${tr("Libur \u2014 istirahat penuh")}</td></tr>`}</table>
+    </section></div></section>` : ""}
 
   <section class="box st1">
     ${H2("check", tr("Yang harus kamu kerjakan"))}
@@ -2686,7 +2742,8 @@ async function mintaCoachAI(mode, jenis){
   const RR = rapidRekap(_bk);
   const fase = C.terlemah ? ({op:tr("pembukaan"),mid:tr("permainan tengah"),eg:tr("akhir permainan")}[C.terlemah[0]] || C.terlemah[0]) : null;
   const rt = (S.data&&S.data.lichess&&S.data.lichess.prof&&S.data.lichess.prof.perfs&&S.data.lichess.prof.perfs.rapid&&S.data.lichess.prof.perfs.rapid.rating) || C.rating || null;
-  const partai = coachPartai(_hN).slice(0,6).map(x=>({
+  const _gAll = coachPartai(_hN);
+  const partai = _gAll.slice(0,8).map(x=>({
     tgl: new Date(x.g.t).toISOString().slice(0,10),
     warna: x.g.putih?"putih":"hitam",
     lawan_rating: x.g.oppRating||null,
@@ -2696,15 +2753,26 @@ async function mintaCoachAI(mode, jenis){
     kesalahan_serius: x.g.blunder?{pembukaan:x.g.blunder.op,tengah:x.g.blunder.mid,akhir:x.g.blunder.eg}:null,
     notasi: x.g.moves||null
   }));
+  // agregat mendalam
+  let _eO=0,_eM=0,_eE=0,_mO=0,_mM=0,_mE=0,_cs=0,_ds=0,_tp=0,_cp=0,_ts=0,_tn=0; const _opm={};
+  _gAll.forEach(x=>{ const b=x.g.blunder; if(b){_eO+=b.op||0;_eM+=b.mid||0;_eE+=b.eg||0;_cs+=b.cepatSalah||0;_ds+=b.dalamSalah||0;}
+    const L=x.g.langkah||0,ow=Math.ceil(L/2); _mO+=Math.min(ow,12);_mM+=Math.max(0,Math.min(ow-12,18));_mE+=Math.max(0,ow-30);
+    const w=x.g.waktu; if(w){_tp+=w.total||0;_cp+=w.cepat||0;if(w.rata!=null){_ts+=w.rata;_tn++;}}
+    const nm=x.g.opening; if(nm){const o=_opm[nm]||(_opm[nm]={m:0,k:0,r:0,w:{m:0,k:0,r:0},b:{m:0,k:0,r:0}});const rr=x.g.res==="M"?"m":x.g.res==="K"?"k":"r";o[rr]++;o[x.g.putih?"w":"b"][rr]++;} });
+  const _p100=(e,m)=>m?+(e/m*100).toFixed(1):0;
+  const _openTop=Object.entries(_opm).filter(e=>e[1].m+e[1].k+e[1].r>=3).sort((a,b)=>b[1].k-a[1].k).slice(0,5)
+    .map(e=>({nama:e[0], putih_MKS:`${e[1].w.m}-${e[1].w.k}-${e[1].w.r}`, hitam_MKS:`${e[1].b.m}-${e[1].b.k}-${e[1].b.r}`}));
   const stats = {
-    periode:_lbl, partai_rapid:C.n,
+    periode:_lbl, partai_rapid:C.n, rating_rapid: rt,
     menang_persen: RR.total?Math.round(RR.m/RR.total*100):null,
     menang:RR.m, kalah:RR.k, seri:RR.r, perubahan_poin:RR.poin,
     akurasi_rata: C.accRata!=null?+C.accRata.toFixed(1):null,
     kesalahan_serius_per_partai: C.rate!=null?+C.rate.toFixed(1):null,
-    fase_terlemah: fase, salah_dimainkan_tanpa_pikir: C.cepatSalah,
-    tempo_berpikir_detik: C.tempo!=null?+C.tempo.toFixed(1):null,
-    rating_rapid: rt,
+    fase_terlemah: fase,
+    kesalahan_per_100_langkah: { pembukaan:_p100(_eO,_mO), tengah:_p100(_eM,_mM), akhir:_p100(_eE,_mE) },
+    kesalahan_total_per_fase: { pembukaan:_eO, tengah:_eM, akhir:_eE },
+    manajemen_waktu: { tempo_detik: _tn?+(_ts/_tn).toFixed(1):null, persen_langkah_di_bawah_5_detik: _tp?Math.round(_cp/_tp*100):null, salah_saat_terburu_buru:_cs, salah_setelah_berpikir:_ds },
+    pembukaan_sering_kalah: _openTop,
     partai_terbaru: partai
   };
   out.innerHTML = `<div class="empty">${jenis==="kurikulum"?tr("Menyusun kurikulum harian\u2026 (beberapa detik)"):tr("Meminta ulasan pelatih AI\u2026 (beberapa detik)")}</div>`;
@@ -3490,7 +3558,8 @@ function kepatuhanData(){
                    S.snaps[d].kepatuhan !== null && S.snaps[d].kepatuhan !== "";
   const today = todayKey();
   const hari = Object.keys(S.snaps).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && ada(d) && d !== today).sort().reverse();
-  const pct = d => Math.max(0, Math.min(100, Number(S.snaps[d].kepatuhan) || 0));
+  kurEnsure();
+  const pct = d => { if(Array.isArray(_KUR)){ const kt=kurTargetOn(d); if(kt){ return Math.max(0, Math.min(100, Math.round(100*puzzlesOn(d)/kt))); } } return Math.max(0, Math.min(100, Number((S.snaps[d]||{}).kepatuhan) || 0)); };
   const rata = arr => { const f = arr.filter(d=>!hariLibur(d)); return f.length ? Math.round(f.reduce((a,d)=>a+pct(d),0)/f.length) : 0; };
   let live = null;
   try { const q = buildQuests(); const dn = q.filter(x=>x.ok).length;
@@ -3567,6 +3636,8 @@ function wireKepatuhanShare(){
   if(gj && S.goal){ gj.value=S.goal.jenis||"rating"; if(gt)gt.value=S.goal.target||""; if(gd)gd.value=S.goal.tenggat||""; }
   const gs=$("#goalSimpan"); if(gs) gs.onclick=()=>{ const v={ jenis:(gj&&gj.value)||"rating", target:+((gt&&gt.value)||0), tenggat:(gd&&gd.value)||"" }; if(!v.target){ alert(tr("Isi angka target dulu.")); return; } S.goal=v; persist(); render(); };
   const gh=$("#goalHapus"); if(gh) gh.onclick=()=>{ S.goal=null; persist(); render(); };
+  const km=$("#kurMulai"); if(km && S.cfg && S.cfg.kurMulai) km.value=S.cfg.kurMulai;
+  const ks=$("#kurSimpan"); if(ks) ks.onclick=()=>{ S.cfg.kurMulai=(km&&km.value)||""; persist(); render(); };
   $$("[data-lap]").forEach(b => b.onclick = () => { S._lapMode = b.dataset.lap; render(); });
   const lapC = $("#lapCetak");
   if(lapC) lapC.onclick = () => bukaLaporan(S._lapMode || "minggu");
@@ -3684,6 +3755,14 @@ function viewAtur(){
       <label style="display:block;margin-bottom:8px">${tr("Target (angka)")}<br><input id="goalTarget" type="number" inputmode="numeric" style="width:100%;padding:8px;margin-top:3px"></label>
       <label style="display:block;margin-bottom:10px">${tr("Tenggat")}<br><input id="goalTenggat" type="date" style="width:100%;padding:8px;margin-top:3px"></label>
       <div style="display:flex;gap:8px"><button class="btn go" id="goalSimpan">${tr("Simpan target")}</button><button class="btn" id="goalHapus">${tr("Hapus")}</button></div>
+    </div>
+  </section>
+  <section class="box">
+    ${H2("chart", tr("Titik mulai kurikulum"))}
+    <div class="pad" style="font-size:13px">
+      <p style="margin:0 0 10px;color:var(--soft)">${tr("Tanggal Senin saat Pekan 1 dimulai. Kosongkan untuk memakai Senin minggu ini otomatis.")}</p>
+      <label style="display:block;margin-bottom:10px">${tr("Mulai (Senin)")}<br><input id="kurMulai" type="date" style="width:100%;padding:8px;margin-top:3px"></label>
+      <button class="btn go" id="kurSimpan">${tr("Simpan")}</button>
     </div>
   </section>
   <section class="box st2">
@@ -4556,6 +4635,7 @@ function render(){
     partai: viewPartaiAnalisa,
     nilai: viewPenilaianRencana,
     patuh: viewKepatuhan,
+    kurikulum: viewKurikulum,
     laporan: viewLaporan,
     atur: viewAtur,
   };
