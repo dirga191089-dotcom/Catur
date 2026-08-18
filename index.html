@@ -1841,17 +1841,11 @@ function buildQuests(){
       const _op = /materi/i.test(keg) ? kurOpeningTag(_KD) : null;
       if(slug){
         const _nmOp = _op ? _op.replace(/_/g," ") : null;
-        const label = tr("{a}: {b} puzzle {c}", {a:keg, b:_MT, c:(_nmOp || temaNama(slug))});
+        const label = _nmOp ? tr("{a}: {b} puzzle pembukaan ({c})", {a:keg, b:_MT, c:_nmOp}) : tr("{a}: {b} puzzle {c}", {a:keg, b:_MT, c:temaNama(slug)});
         const _srcOp = _op ? (" \u2014 " + tr("latih di lichess.org/training/{a}", {a:_op})) : "";
-        if(_hk && _op){ const now=_hk[_op]||0;
-          q.push({ auto:true, tema:_op, ok: now>=_MT, now, goal:_MT, t:label,
-            src: esc(b[3]||"") + _srcOp + " \u2014 " + tr("terverifikasi dari tag pembukaan Lichess") });
-        } else if(_hk){ const now=_hk[slug]||0;
-          q.push({ auto:true, tema:slug, ok: now>=_MT, now, goal:_MT, t:label,
-            src: esc(b[3]||"") + " \u2014 " + tr("terverifikasi dari tema Lichess") });
-        } else if(_op){
-          q.push({ auto:false, tema:_op, idx, ok: !!(S.checks[dk]||{})["m"+idx], t:label,
-            src: esc(b[3]||"") + _srcOp + " \u2014 " + tr("butuh backend tema untuk verifikasi") });
+        if(_hk){ const now=_hk[slug]||0;
+          q.push({ auto:true, tema:(_op||slug), ok: now>=_MT, now, goal:_MT, t:label,
+            src: esc(b[3]||"") + _srcOp + " \u2014 " + tr("dihitung dari puzzle bertema {a}",{a:temaNama(slug)}) });
         } else {
           q.push({ auto:false, tema:slug, idx, ok: !!(S.checks[dk]||{})["m"+idx], t:label,
             src: esc(b[3]||"") + " \u2014 " + tr("butuh backend tema untuk verifikasi") });
@@ -3941,7 +3935,9 @@ const KUR_OPENING = [
   [/trompowsky/i, "Trompowsky_Attack"],
 ];
 function kurOpeningTag(D){
-  const teks = (D && (D.mat || "")) + " " + ((D && D.materi && D.materi.Opening) || "");
+  // Tag pembukaan HANYA untuk hari berjalur Opening, dan hanya dari materi hari itu.
+  if(!D || D.jalur !== "Opening") return null;
+  const teks = D.mat || "";
   for(const [re, tag] of KUR_OPENING){ if(re.test(teks)) return tag; }
   return null;
 }
