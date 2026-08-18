@@ -1827,14 +1827,22 @@ function buildQuests(){
   const _KD = (typeof kurHari==="function") ? kurHari() : null;
   if(_KD){
     const _kt = kurPuzzleTarget(_KD);
-    if(S.cfg.lichess && _kt) q.push({ auto:true, ok: pz >= _kt, now:pz, goal:_kt, total:true,
-      t: tr("Selesaikan {a} puzzle",{a:_kt}), src: tr("Kurikulum hari ini \u2014 terverifikasi otomatis dari Lichess") });
+    const _slugHari = kurTemaSlug(_KD), _opHari = kurOpeningTag(_KD);
+    const _hkP = temaHitung(dk);
+    if(S.cfg.lichess && _kt){
+      const _lat = _opHari || _slugHari;
+      const _nmT = _opHari ? _opHari.replace(/_/g," ") : (_slugHari ? temaNama(_slugHari) : null);
+      q.push({ auto:true, tema:_lat||null, ok: pz >= _kt, now:pz, goal:_kt, total:true,
+        t: _nmT ? tr("Selesaikan {a} puzzle {b}",{a:_kt,b:_nmT}) : tr("Selesaikan {a} puzzle",{a:_kt}),
+        src: _nmT ? tr("Kurikulum hari ini \u2014 disarankan lichess.org/training/{a}; dihitung dari total puzzle harian",{a:_lat})
+                  : tr("Kurikulum hari ini \u2014 dihitung dari total puzzle harian") });
+    }
     const _blk = _KD.blok || [];
     const _nP = _blk.filter(b=>/partai|ronde/i.test(b[2]||"")).length;
     if(_nP>0) q.push({ auto:true, ok: rapid >= _nP, now:rapid, goal:_nP,
       t: tr("Main {a} partai tempo standar",{a:_nP}), src: tr("Kurikulum \u2014 dari blok partai hari ini") });
     // Jalur materi -> tema puzzle Lichess (terverifikasi otomatis, 5 puzzle)
-    const _hk = temaHitung(dk), _MT = 5;
+    const _hk = _hkP, _MT = 5;
     _blk.forEach((b,i)=>{ const keg=b[2]||""; if(/puzzle/i.test(keg) || /partai|ronde/i.test(keg)) return;
       const idx=500+i;
       const slug = /materi/i.test(keg) ? kurTemaSlug(_KD) : null;
