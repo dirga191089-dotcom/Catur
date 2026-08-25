@@ -3382,7 +3382,11 @@ function laporanLengkap(mode){
   // ===== KEPATUHAN =====
   const ledakan = pzArr.length>=4 && pzMed>0 && pzMean >= pzMed*1.5;
   const kepatuhan = `<section><p class="eyebrow">${tr("Kepatuhan")}</p><h2>${tr("Puzzle: rata-rata bisa menipu")}</h2>
-    <p class="sub">${ledakan ? tr("Rata-rata {a}/hari terdengar dekat target {t}. Tapi angka tengahnya cuma {m} \u2014 sedikit hari besar menarik rata-rata ke atas sementara {z} hari nol menariknya ke bawah. Ini pola ledakan, bukan kebiasaan harian.",{a:pzMean,t:tPz,m:pzMed,z:pzNol}) : tr("Rata-rata {a}/hari, angka tengah {m}/hari, target {t}. {z} hari tanpa puzzle.",{a:pzMean,m:pzMed,t:tPz,z:pzNol})}</p>
+    <p class="sub">${ledakan
+      ? (pzMean >= tPz*0.9
+          ? tr("Rata-rata {a}/hari terdengar dekat target {t}. Tapi angka tengahnya cuma {m} \u2014 sedikit hari besar menarik rata-rata ke atas sementara {z} hari nol menariknya ke bawah. Ini pola ledakan, bukan kebiasaan harian.",{a:pzMean,t:tPz,m:pzMed,z:pzNol})
+          : tr("Rata-rata {a}/hari masih di bawah target {t} ({p}%), dan angka tengahnya cuma {m}. Sedikit hari besar menarik rata-rata ke atas sementara {z} hari nol menariknya ke bawah \u2014 pola ledakan, bukan kebiasaan harian. Yang perlu diperbaiki keteraturannya, bukan volumenya.",{a:pzMean,t:tPz,p:Math.round(pzMean/tPz*100),m:pzMed,z:pzNol}))
+      : tr("Rata-rata {a}/hari, angka tengah {m}/hari, target {t}. {z} hari tanpa puzzle.",{a:pzMean,m:pzMed,t:tPz,z:pzNol})}</p>
     <div class="grid3">
       ${cardStat(tr("Rata-rata / hari"), pzMean, tr("Target")+" "+tPz)}
       ${cardStat(tr("Angka tengah (median)"), pzMed, tr("Separuh hari di bawah ini"), pzMed>=tPz?"up":"down")}
@@ -3441,14 +3445,30 @@ function laporanLengkap(mode){
 
   // ── Kepatuhan harian (rincian) ──
   const _tPz=targets().puzzle;
-  const _kpRows = hariP.slice(0,45).map(d=>{ const pc=KD.pct(d), pz=puzzlesOn(d), lg=S.snaps[d]?S.snaps[d].langgar:""; return `<tr><td>${new Date(d).toLocaleDateString(LOCALE(),{day:"2-digit",month:"short"})}</td><td class="num" style="color:${pc>=100?"#2e7d32":pc>=50?"#9A7B2E":"#b23"}">${pc}%</td><td class="num" style="color:${pz>=_tPz||hariLibur(d)?"#2e7d32":"#b23"}">${pz}/${_tPz}</td><td>${hariLibur(d)?tr("Istirahat"):(lg||"\u2014")}</td></tr>`; }).join("");
+  const _kpRows = hariP.slice(0,45).map(d=>{ const pc=KD.pct(d), pz=puzzlesOn(d), lg=S.snaps[d]?S.snaps[d].langgar:"";
+    const tgt=(Array.isArray(_KUR)&&kurTargetOn(d))||_tPz;   // target hari itu (kurikulum bila ada)
+    return `<tr><td>${new Date(d).toLocaleDateString(LOCALE(),{day:"2-digit",month:"short"})}</td><td class="num" style="color:${pc>=100?"#2e7d32":pc>=50?"#9A7B2E":"#b23"}">${pc}%</td><td class="num" style="color:${pz>=tgt||hariLibur(d)?"#2e7d32":"#b23"}">${pz}/${tgt}</td><td>${hariLibur(d)?tr("Istirahat"):(lg||"\u2014")}</td></tr>`; }).join("");
   const kepatuhanTbl = !_kpRows ? "" : `<section><p class="eyebrow">${tr("Kepatuhan harian")}</p><h2>${tr("Rincian per hari")}</h2><table class="lap"><tr><th>${tr("Tgl")}</th><th class="num">${tr("Patuh")}</th><th class="num">${tr("Puzzle")}</th><th>${tr("Catatan")}</th></tr>${_kpRows}</table></section>`;
 
   // ── Refleksi anak ──
   const _ref = hariP.concat([KD.today]).filter(d=>refleksiHari(d)).map(d=>{ const r=(typeof REFLEKSI!=="undefined"?REFLEKSI:[]).find(x=>x.id===refleksiHari(d))||{}; return `<tr><td>${new Date(d).toLocaleDateString(LOCALE(),{day:"2-digit",month:"short"})}</td><td>${r.emo||""} ${tr(r.teks||"")}</td></tr>`; }).join("");
   const refleksi = !_ref ? "" : `<section><p class="eyebrow">${tr("Refleksi anak")}</p><h2>${tr("Apa kata anak sendiri")}</h2><p class="sub">${tr("Penilaian diri harian anak \u2014 bandingkan dengan data mesin di atas.")}</p><table class="lap"><tr><th>${tr("Tgl")}</th><th>${tr("Kata anak")}</th></tr>${_ref}</table></section>`;
 
-  return `<div id="lapDoc">${hero}${tren}${fase}${waktu}${kv}${pembukaan}${kepatuhan}${kepatuhanTbl}${refleksi}${plan}${lampiran}</div>`;
+  // ── Sebaran kekuatan lawan: kalah beruntun dari lawan jauh lebih kuat ──
+  let _kuat=0,_kuatK=0,_kuatPoin=0,_ratS=0,_ratN=0;
+  games.forEach(x=>{ const r=x.g.rating, o=x.g.oppRating; if(o==null) return; _ratS+=o; _ratN++;
+    if(r!=null && o-r>=200){ _kuat++; if(x.g.res==="K") _kuatK++; if(x.g.poin!=null) _kuatPoin+=x.g.poin; } });
+  const _kuatPct=games.length?Math.round(_kuat/games.length*100):0;
+  const lawanBox = _kuat<3 ? "" : `<section><p class="eyebrow">${tr("Sebaran kekuatan lawan")}</p><h2>${tr("Kalah dari lawan jauh lebih kuat")}</h2>
+    <p class="sub">${tr("Lawan 200+ poin di atas hampir tak menggerakkan rating, tapi kekalahannya tetap terasa. Nilai informasinya rendah, biaya mentalnya nyata.")}</p>
+    <div class="grid3">
+      ${cardStat(tr("Partai lawan 200+ lebih kuat"), _kuat, _kuatPct+"% "+tr("dari total"), _kuatPct<=25?"up":"down")}
+      ${cardStat(tr("Kalah di antaranya"), _kuatK, _kuat?Math.round(_kuatK/_kuat*100)+"% "+tr("kalah"):"", _kuatK> _kuat/2?"down":"up")}
+      ${cardStat(tr("Poin dari partai itu"), (_kuatPoin>=0?"+":"")+_kuatPoin, tr("hampir tak menggerakkan rating"))}
+    </div>
+    ${_kuatPct>25?`<p class="sub" style="margin-top:10px">${tr("Lebih dari seperempat partai melawan lawan yang jauh lebih kuat. Batasi porsinya \u2014 lawan setara memberi lebih banyak pelajaran per partai.")}</p>`:""}</section>`;
+
+  return `<div id="lapDoc">${hero}${tren}${fase}${waktu}${kv}${pembukaan}${lawanBox}${kepatuhan}${kepatuhanTbl}${refleksi}${plan}${lampiran}</div>`;
 }
 async function fetchHasilRapid(){
   const u = (S.cfg.lichess || "").trim(); if(!u) return;
@@ -3667,7 +3687,15 @@ function kepatuhanData(){
   const today = todayKey();
   const hari = Object.keys(S.snaps).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && ada(d) && d !== today).sort().reverse();
   kurEnsure();
-  const pct = d => { if(Array.isArray(_KUR)){ const kt=kurTargetOn(d); if(kt){ return Math.max(0, Math.min(100, Math.round(100*puzzlesOn(d)/kt))); } } return Math.max(0, Math.min(100, Number((S.snaps[d]||{}).kepatuhan) || 0)); };
+  /* Skor hari lampau DIBEKUKAN: pakai nilai yang tersimpan, jangan dihitung ulang
+     dengan rumus terbaru \u2014 riwayat yang berubah sendiri membuat pelacakan tak berguna.
+     Kurikulum hanya dipakai untuk skor HARI INI (yang memang masih berjalan). */
+  const pct = d => {
+    const simpan = Number((S.snaps[d]||{}).kepatuhan);
+    if(d !== today && isFinite(simpan) && simpan > 0) return Math.max(0, Math.min(100, simpan));
+    if(d === today && Array.isArray(_KUR)){ const kt=kurTargetOn(d); if(kt) return Math.max(0, Math.min(100, Math.round(100*puzzlesOn(d)/kt))); }
+    return Math.max(0, Math.min(100, isFinite(simpan) ? simpan : 0));
+  };
   const rata = arr => { const f = arr.filter(d=>!hariLibur(d)); return f.length ? Math.round(f.reduce((a,d)=>a+pct(d),0)/f.length) : 0; };
   let live = null;
   try { const q = buildQuests(); const dn = q.filter(x=>x.ok).length;
