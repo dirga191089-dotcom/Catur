@@ -1204,7 +1204,7 @@ const anakKosong = (nama) => ({
   tier:1, targets:null, manual:null, checks:{}, notes:{}, snaps:{},
   data:null, fetchedAt:0, filter:"semua",
 });
-const MEDAN = ["cfg","tier","targets","manual","checks","notes","snaps","data","fetchedAt","filter","tiltLewat","tiltHari","temaHari","temaKemarin","libur","tiltSkip","refleksi","targetHari","targetLalu","targetAlasan","goal"];
+const MEDAN = ["cfg","tier","targets","manual","checks","notes","snaps","data","fetchedAt","filter","tiltLewat","tiltHari","temaHari","temaKemarin","libur","tiltSkip","refleksi","targetHari","targetLalu","targetAlasan","goal","patuhBeku"];
 function anakAktif(){ return DB.anak.find(a => a.id === DB.aktif) || DB.anak[0] || null; }
 function muatAnak(){
   const a = anakAktif(); if(!a) return;
@@ -1727,7 +1727,7 @@ function normGames(){
     let blunder = null, evalSeri = null;
     if(Array.isArray(g.analysis) && g.analysis.length){
       blunder = { op:0, mid:0, eg:0, blunder:0, mistake:0, inaccuracy:0, cepatSalah:0, dalamSalah:0, gratis:0,
-                  mvOp:0, mvMid:0, mvEg:0, lvOp:0, lvMid:0, lvEg:0, abaikan:0, cepatHidup:0, lambatHidup:0 };
+                  mvOp:0, mvMid:0, mvEg:0, lvOp:0, lvMid:0, lvEg:0, abaikan:0, cepatHidup:0, lambatHidup:0, lambatSalah:0, berjam:0 };
       evalSeri = [];
       /* HIDUP: hanya hitung kesalahan bila posisi SEBELUM langkah masih diperebutkan
          (|eval| < 3.00 bidak). Blunder saat sudah -8 tidak mengubah apa pun. */
@@ -1748,7 +1748,7 @@ function normGames(){
         const dt = waktu && waktu.perPly ? waktu.perPly[ply] : null;
         if(hidup){
           blunder["lv"+F]++;
-          if(dt != null){ if(dt < CEPAT) blunder.cepatHidup++; else if(dt >= 20) blunder.lambatHidup++; }
+          if(dt != null){ blunder.berjam++; if(dt < CEPAT) blunder.cepatHidup++; else blunder.lambatHidup++; }
         }
         if(!a.judgment) return;
         const nm = a.judgment.name;
@@ -1756,7 +1756,7 @@ function normGames(){
         if(!hidup){ blunder.abaikan++; return; }          // posisi sudah selesai: tidak dihitung
         if(nm === "Blunder") blunder.blunder++; else blunder.mistake++;
         blunder[F === "Op" ? "op" : F === "Mid" ? "mid" : "eg"]++;
-        if(dt != null){ if(dt < CEPAT) blunder.cepatSalah++; else if(dt >= 20) blunder.dalamSalah++; }
+        if(dt != null){ if(dt < CEPAT) blunder.cepatSalah++; else { blunder.lambatSalah++; if(dt >= 20) blunder.dalamSalah++; } }
       });
       if(!evalSeri.length) evalSeri = null;
     }
@@ -3338,7 +3338,7 @@ function laporanLengkap(mode){
   const hero = `<div class="hero"><div class="hero-top"><span>Road To Grand Master \u00b7 <b>${esc(nm)}</b>${_liUser?` \u00b7 <b style="color:var(--gold)">@${esc(_liUser)}</b>`:""}</span><span>${tr("Rapid")} <b>${ratingRapid!=null?ratingRapid:"\u2014"}</b>${ratingPuzzle!=null?` \u00b7 ${tr("Puzzle")} <b>${ratingPuzzle}</b>`:""}</span></div>
     <p class="eyebrow" style="color:var(--gold);margin-top:14px">${tr("Laporan")} \u00b7 ${labelPeriode}</p>
     <h1 class="verdict">${verdict}</h1>
-    <p class="verdict-note">${RR.m} ${tr("menang")}, ${RR.k} ${tr("kalah")}, ${RR.r} ${tr("seri")} \u00b7 ${tr("Perubahan poin")} <strong>${tanda(RR.poin)}</strong>${RR.lengkap?"":` \u00b7 ${tr("(angka periode panjang lengkap setelah data tahunan tertarik)")}`}</p>
+    <p class="verdict-note">${RR.m} ${tr("menang")}, ${RR.k} ${tr("kalah")}, ${RR.r} ${tr("seri")} \u00b7 ${tr("Perubahan poin")} <strong>${tanda(RR.poin)}</strong> \u00b7 ${tr("analisis mendalam memakai {a} partai teranalisis",{a:dian})}${RR.lengkap?"":` \u00b7 ${tr("(angka periode panjang lengkap setelah data tahunan tertarik)")}`}</p>
     ${journeyHtml}${badgeH}</div>`;
 
   // ===== TREN =====
@@ -3395,9 +3395,11 @@ function laporanLengkap(mode){
 
   // ===== RENCANA (berbasis aturan) =====
   // Perhitungan waktu berpikir dihitung LEBIH DULU: dipakai oleh bagian Rencana di bawah.
-  let _ply=0,_cepatPly=0,_tempoSum=0,_tempoN=0,_dalamSalah=0,_cH=0,_lH=0;
-  games.forEach(x=>{ const w=x.g.waktu; if(w){ _ply+=w.total||0; _cepatPly+=w.cepat||0; if(w.rata!=null){_tempoSum+=w.rata;_tempoN++;} } const b=x.g.blunder; if(b){ _dalamSalah+=b.dalamSalah||0; _cH+=b.cepatHidup||0; _lH+=b.lambatHidup||0; } });
-  const rCepat=_cH?+(cepatSalah/_cH*100).toFixed(1):null, rLambat=_lH?+(_dalamSalah/_lH*100).toFixed(1):null;
+  let _ply=0,_cepatPly=0,_tempoSum=0,_tempoN=0,_lamSalah=0,_cH=0,_lH=0,_jam=0;
+  games.forEach(x=>{ const w=x.g.waktu; if(w){ _ply+=w.total||0; _cepatPly+=w.cepat||0; if(w.rata!=null){_tempoSum+=w.rata;_tempoN++;} }
+    const b=x.g.blunder; if(b){ _lamSalah+=b.lambatSalah||0; _cH+=b.cepatHidup||0; _lH+=b.lambatHidup||0; _jam+=b.berjam||0; } });
+  // Basis komplementer: <5 detik vs >=5 detik, keduanya di posisi yang masih diperebutkan.
+  const rCepat=_cH?+(cepatSalah/_cH*100).toFixed(1):null, rLambat=_lH?+(_lamSalah/_lH*100).toFixed(1):null;
   const cepatPct=_ply?Math.round(_cepatPly/_ply*100):0;
   const tempoAvg=_tempoN?(_tempoSum/_tempoN).toFixed(1):null;
 
@@ -3405,8 +3407,8 @@ function laporanLengkap(mode){
   const rek = rencanaPuzzle().rekom.slice(0,2).map(r=>temaNama(r.tema));
   const plan = `<section><div class="plan"><p class="eyebrow">${tr("Rencana")}</p><h2>${tr("Kalau cuma sempat satu, kerjakan nomor 1")}</h2>
     <ol>
-      <li><b>${tr("Perkuat {a}.",{a:faseLemah})}</b> ${tr("Fase ini paling rawan per langkah. Latih pola khasnya sampai otomatis.")}</li>
-      ${(rCepat!=null&&rLambat!=null&&rCepat>rLambat) ? `<li><b>${tr("Aturan 10 detik.")}</b> ${tr("Langkah cepat salah {a} per 100 (vs {b} saat berpikir lama). Wajib berhenti minimal 10 detik di posisi ramai.",{a:rCepat,b:rLambat})}</li>` : `<li><b>${tr("Latih kalkulasi, bukan tempo.")}</b> ${tr("Langkah cepat tidak lebih rawan daripada langkah lambat \u2014 yang perlu dilatih kedalaman kalkulasi di posisi sulit.")}</li>`}
+      <li><b>${tr("Perkuat {a}.",{a:faseLemah})}</b> ${tr("Fase ini menyumbang kesalahan TERBANYAK ({a} dari {b}) \u2014 dampak terbesar, bukan rate tertinggi. Latih pola khasnya sampai otomatis.",{a:Math.max(eOp,eMid,eEg),b:eTot})}</li>
+      ${(rCepat!=null&&rLambat!=null&&rCepat>rLambat) ? `<li><b>${tr("Aturan 10 detik.")}</b> ${tr("Langkah cepat salah {a} per 100 (vs {b} pada langkah lebih lama). Wajib berhenti minimal 10 detik di posisi ramai.",{a:rCepat,b:rLambat})}</li>` : `<li><b>${tr("Latih kedalaman kalkulasi.")}</b> ${tr("Kesalahan lebih banyak muncul di langkah yang dipikir lama \u2014 kemungkinan besar karena posisinya memang sulit, bukan karena tempo. Latih posisi ramai secara khusus.")}</li>`}
       <li><b>${tr("Puzzle bertema.")}</b> ${rek.length?tr("Fokus: {a}.",{a:rek.join(", ")}):tr("Lanjutkan kurikulum harian.")}</li>
     </ol></div></section>`;
 
@@ -3429,25 +3431,24 @@ function laporanLengkap(mode){
     <p class="sub">${tr("Dari jam pada partai teranalisis. Langkah cepat = di bawah 5 detik.")}</p>
     <div class="grid3">
       ${cardStat(tr("Tempo rata-rata"), tempoAvg!=null?tempoAvg+"s":"\u2014", tr("per langkah"))}
-      ${cardStat(tr("Langkah < 5 detik"), cepatPct+"%", tr("makin kecil makin baik"), cepatPct<=20?"up":"down")}
-      ${cardStat(tr("Salah / 100 langkah cepat"), rCepat!=null?rCepat:"\u2014", rLambat!=null?tr("vs {a} pada langkah lambat",{a:rLambat}):tr("langkah < 5 detik"), (rCepat!=null&&rLambat!=null&&rCepat<=rLambat)?"up":"down")}
+      ${cardStat(tr("Langkah < 5 detik"), (_jam?Math.round(_cH/_jam*100):cepatPct)+"%", tr("dari {a} langkah berjam di posisi hidup",{a:_jam||_ply}), (_jam?Math.round(_cH/_jam*100):cepatPct)<=20?"up":"down")}
+      ${cardStat(tr("Salah / 100 langkah cepat"), rCepat!=null?rCepat:"\u2014", rLambat!=null?tr("vs {a} pada langkah \u2265 5 detik",{a:rLambat}):tr("langkah < 5 detik"), (rCepat!=null&&rLambat!=null&&rCepat<=rLambat)?"up":"down")}
     </div>
-    ${(rCepat!=null&&rLambat!=null) ? `<p class="sub" style="margin-top:10px">${rCepat>rLambat
-      ? tr("Per 100 langkah, langkah cepat lebih sering salah ({a} vs {b}) \u2014 aturan tempo memang mendesak.",{a:rCepat,b:rLambat})
-      : tr("Per 100 langkah, langkah cepat JUSTRU lebih jarang salah ({a} vs {b}). Hitungan mentah menyesatkan: masalahnya bukan kecepatan, tapi kalkulasi di posisi sulit.",{a:rCepat,b:rLambat})}
-      <br><span style="font-size:11px">${tr("Basis")}: ${_cH} ${tr("langkah cepat")}, ${_lH} ${tr("langkah lambat")} (${tr("posisi masih diperebutkan")}).</span></p>` : ""}</section>`;
+    ${(rCepat!=null&&rLambat!=null) ? `<p class="sub" style="margin-top:10px">${tr("Langkah cepat salah {a} per 100; langkah \u2265 5 detik salah {b} per 100.",{a:rCepat,b:rLambat})}
+      <br>${tr("Angka ini TIDAK membuktikan sebab-akibat: anak berpikir lama justru KARENA posisinya sulit, jadi lama berpikir mengikuti kesulitan posisi, bukan sebaliknya. Pakai sebagai gambaran, bukan vonis.")}
+      <br><span style="font-size:11px">${tr("Basis")}: ${_cH} + ${_lH} = ${_cH+_lH} ${tr("langkah berjam di posisi yang masih diperebutkan")}.</span></p>` : ""}</section>`;
 
   // ── Repertoar / pembukaan (seluruh partai periode, termasuk arsip) ──
   const _op={}; games.forEach(x=>{ const nm=x.g.opening; if(!nm)return; const o=_op[nm]||(_op[nm]={m:0,k:0,r:0,w:{m:0,k:0,r:0},b:{m:0,k:0,r:0}}); const res=x.g.res==="M"?"m":x.g.res==="K"?"k":"r"; o[res]++; o[x.g.putih?"w":"b"][res]++; });
-  const _opArr=Object.entries(_op).filter(e=>e[1].m+e[1].k+e[1].r>=3).sort((a,b)=>b[1].k-a[1].k).slice(0,8);
+  const _opArr=Object.entries(_op).filter(e=>e[1].m+e[1].k+e[1].r>=2).sort((a,b)=>b[1].k-a[1].k).slice(0,10);
   const pembukaan = _opArr.length===0 ? "" : `<section><p class="eyebrow">${tr("Repertoar")}</p><h2>${tr("Pembukaan mana yang menahan hasil")}</h2>
-    <p class="sub">${tr("Diurut dari yang paling sering kalah. Keluarga < 3 partai disembunyikan.")}</p>
+    <p class="sub">${tr("Diurut dari yang paling sering kalah. Keluarga < 2 partai disembunyikan.")}</p>
     <table class="lap"><tr><th>${tr("Pembukaan")}</th><th class="num">${tr("Putih M-K-S")}</th><th class="num">${tr("Hitam M-K-S")}</th><th class="num">${tr("Menang")}%</th></tr>
     ${_opArr.map(e=>{const o=e[1],t=o.m+o.k+o.r,wp=Math.round(o.m/t*100);return `<tr><td>${esc(e[0])}</td><td class="num">${o.w.m}-${o.w.k}-${o.w.r}</td><td class="num">${o.b.m}-${o.b.k}-${o.b.r}</td><td class="num" style="color:${wp>=50?"#2e7d32":"#b23"}">${wp}%</td></tr>`;}).join("")}</table></section>`;
 
   // ── Kepatuhan harian (rincian) ──
   const _tPz=targets().puzzle;
-  const _kpRows = hariP.slice(0,45).map(d=>{ const pc=KD.pct(d), pz=puzzlesOn(d), lg=S.snaps[d]?S.snaps[d].langgar:"";
+  const _kpRows = hariP.slice(0,45).map(d=>{ const pc=KD.pct(d), pz=puzzlesOn(d); let lg=S.snaps[d]?S.snaps[d].langgar:""; if(/^\s*[\d.,\s]+$/.test(String(lg||""))) lg="";
     const tgt=(Array.isArray(_KUR)&&kurTargetOn(d))||_tPz;   // target hari itu (kurikulum bila ada)
     return `<tr><td>${new Date(d).toLocaleDateString(LOCALE(),{day:"2-digit",month:"short"})}</td><td class="num" style="color:${pc>=100?"#2e7d32":pc>=50?"#9A7B2E":"#b23"}">${pc}%</td><td class="num" style="color:${pz>=tgt||hariLibur(d)?"#2e7d32":"#b23"}">${pz}/${tgt}</td><td>${hariLibur(d)?tr("Istirahat"):(lg||"\u2014")}</td></tr>`; }).join("");
   const kepatuhanTbl = !_kpRows ? "" : `<section><p class="eyebrow">${tr("Kepatuhan harian")}</p><h2>${tr("Rincian per hari")}</h2><table class="lap"><tr><th>${tr("Tgl")}</th><th class="num">${tr("Patuh")}</th><th class="num">${tr("Puzzle")}</th><th>${tr("Catatan")}</th></tr>${_kpRows}</table></section>`;
@@ -3692,9 +3693,13 @@ function kepatuhanData(){
   /* Skor hari lampau DIBEKUKAN: pakai nilai yang tersimpan, jangan dihitung ulang
      dengan rumus terbaru \u2014 riwayat yang berubah sendiri membuat pelacakan tak berguna.
      Kurikulum hanya dipakai untuk skor HARI INI (yang memang masih berjalan). */
+  S.patuhBeku = S.patuhBeku || {};
   const pct = d => {
     const simpan = Number((S.snaps[d]||{}).kepatuhan);
-    if(d !== today && isFinite(simpan) && simpan > 0) return Math.max(0, Math.min(100, simpan));
+    if(d !== today){
+      if(S.patuhBeku[d] != null) return S.patuhBeku[d];        // sudah dibekukan: tak pernah berubah lagi
+      if(isFinite(simpan) && simpan > 0){ S.patuhBeku[d] = Math.max(0, Math.min(100, simpan)); try{ persist(); }catch(e){} return S.patuhBeku[d]; }
+    }
     if(d === today && Array.isArray(_KUR)){ const kt=kurTargetOn(d); if(kt) return Math.max(0, Math.min(100, Math.round(100*puzzlesOn(d)/kt))); }
     return Math.max(0, Math.min(100, isFinite(simpan) ? simpan : 0));
   };
