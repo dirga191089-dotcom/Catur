@@ -3394,6 +3394,13 @@ function laporanLengkap(mode){
     </div></section>`;
 
   // ===== RENCANA (berbasis aturan) =====
+  // Perhitungan waktu berpikir dihitung LEBIH DULU: dipakai oleh bagian Rencana di bawah.
+  let _ply=0,_cepatPly=0,_tempoSum=0,_tempoN=0,_dalamSalah=0,_cH=0,_lH=0;
+  games.forEach(x=>{ const w=x.g.waktu; if(w){ _ply+=w.total||0; _cepatPly+=w.cepat||0; if(w.rata!=null){_tempoSum+=w.rata;_tempoN++;} } const b=x.g.blunder; if(b){ _dalamSalah+=b.dalamSalah||0; _cH+=b.cepatHidup||0; _lH+=b.lambatHidup||0; } });
+  const rCepat=_cH?+(cepatSalah/_cH*100).toFixed(1):null, rLambat=_lH?+(_dalamSalah/_lH*100).toFixed(1):null;
+  const cepatPct=_ply?Math.round(_cepatPly/_ply*100):0;
+  const tempoAvg=_tempoN?(_tempoSum/_tempoN).toFixed(1):null;
+
   const faseLemah = eTot ? namaFase(faseDampak) : tr("pembukaan");
   const rek = rencanaPuzzle().rekom.slice(0,2).map(r=>temaNama(r.tema));
   const plan = `<section><div class="plan"><p class="eyebrow">${tr("Rencana")}</p><h2>${tr("Kalau cuma sempat satu, kerjakan nomor 1")}</h2>
@@ -3418,11 +3425,6 @@ function laporanLengkap(mode){
     <table class="lap"><tr><th>${tr("Tgl")}</th><th>${tr("Lawan & pembukaan")}</th><th class="num">${tr("Hasil")}</th><th class="num">${tr("Akurasi")}</th><th class="num">${tr("Salah")}</th></tr>${rows}</table></section>`;
 
   // ── Waktu berpikir (dari jam partai teranalisis) ──
-  let _ply=0,_cepatPly=0,_tempoSum=0,_tempoN=0,_dalamSalah=0,_cH=0,_lH=0;
-  games.forEach(x=>{ const w=x.g.waktu; if(w){ _ply+=w.total||0; _cepatPly+=w.cepat||0; if(w.rata!=null){_tempoSum+=w.rata;_tempoN++;} } const b=x.g.blunder; if(b){ _dalamSalah+=b.dalamSalah||0; _cH+=b.cepatHidup||0; _lH+=b.lambatHidup||0; } });
-  const rCepat=_cH?+(cepatSalah/_cH*100).toFixed(1):null, rLambat=_lH?+(_dalamSalah/_lH*100).toFixed(1):null;
-  const cepatPct=_ply?Math.round(_cepatPly/_ply*100):0;
-  const tempoAvg=_tempoN?(_tempoSum/_tempoN).toFixed(1):null;
   const waktu = _ply===0 ? "" : `<section><p class="eyebrow">${tr("Waktu berpikir")}</p><h2>${tr("Seberapa sering melangkah tanpa berpikir")}</h2>
     <p class="sub">${tr("Dari jam pada partai teranalisis. Langkah cepat = di bawah 5 detik.")}</p>
     <div class="grid3">
