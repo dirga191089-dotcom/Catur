@@ -3296,9 +3296,9 @@ function laporanLengkap(mode){
       const serius=(b.blunder||0)+(b.mistake||0); if(serius===0) bersih++; if(serius>=8) arena8++; }
     if(x.g.acc!=null && x.g.acc>=85) akur85++;
     if(x.g.res==="M" && x.g.oppRating>=1400) menang1400++;
-    if(b && b.lvOp!=null){ mOp+=b.lvOp; mMid+=b.lvMid; mEg+=b.lvEg; }   // basis = langkah di posisi yang masih diperebutkan
-    else { const L=x.g.langkah||0, own=Math.ceil(L/2);
-      mOp+=Math.min(own,12); mMid+=Math.max(0,Math.min(own-12,18)); mEg+=Math.max(0,own-30); }
+    // Basis HANYA dari partai yang punya analisis per langkah \u2014 sumber yang sama dengan pembilang.
+    // Partai arsip (tanpa analisis) tidak menyumbang kesalahan, jadi tak boleh menyumbang langkah.
+    if(b && b.lvOp!=null){ mOp+=b.lvOp; mMid+=b.lvMid; mEg+=b.lvEg; }
   });
   const per100=(e,m)=> m ? +(e/m*100).toFixed(1) : 0;
   const pOp=per100(eOp,mOp), pMid=per100(eMid,mMid), pEg=per100(eEg,mEg);
@@ -3320,7 +3320,7 @@ function laporanLengkap(mode){
     const vs=jr.map(q=>q.v), mn=Math.min.apply(null,vs), mx=Math.max.apply(null,vs), rng=(mx-mn)||1, W=100,H=30;
     const pts=jr.map((q,i)=>`${(i/(jr.length-1)*W).toFixed(1)},${(H-(q.v-mn)/rng*H).toFixed(1)}`).join(" ");
     deltaLow=(ratingRapid!=null?ratingRapid:vs[vs.length-1])-mn;
-    journeyHtml=`<div class="journey"><div class="hero-top"><span>${tr("Perjalanan rating rapid")}</span><span>${mn} \u2192 ${mx}</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline fill="none" stroke="#C9A227" stroke-width="1.3" points="${pts}"/></svg></div>`;
+    journeyHtml=`<div class="journey"><div class="hero-top"><span>${tr("Perjalanan rating rapid")}</span><span>${tr("rentang")} ${mn}\u2013${mx}</span></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none"><polyline fill="none" stroke="#C9A227" stroke-width="1.3" points="${pts}"/></svg></div>`;
   }
 
   const kelas = v => v>=0 ? "up" : "down";
@@ -3338,7 +3338,7 @@ function laporanLengkap(mode){
   const hero = `<div class="hero"><div class="hero-top"><span>Road To Grand Master \u00b7 <b>${esc(nm)}</b>${_liUser?` \u00b7 <b style="color:var(--gold)">@${esc(_liUser)}</b>`:""}</span><span>${tr("Rapid")} <b>${ratingRapid!=null?ratingRapid:"\u2014"}</b>${ratingPuzzle!=null?` \u00b7 ${tr("Puzzle")} <b>${ratingPuzzle}</b>`:""}</span></div>
     <p class="eyebrow" style="color:var(--gold);margin-top:14px">${tr("Laporan")} \u00b7 ${labelPeriode}</p>
     <h1 class="verdict">${verdict}</h1>
-    <p class="verdict-note">${RR.m} ${tr("menang")}, ${RR.k} ${tr("kalah")}, ${RR.r} ${tr("seri")} \u00b7 ${tr("Perubahan poin")} <strong>${tanda(RR.poin)}</strong> \u00b7 ${tr("analisis mendalam memakai {a} partai teranalisis",{a:dian})}${RR.lengkap?"":` \u00b7 ${tr("(angka periode panjang lengkap setelah data tahunan tertarik)")}`}</p>
+    <p class="verdict-note">${RR.m} ${tr("menang")}, ${RR.k} ${tr("kalah")}, ${RR.r} ${tr("seri")} \u00b7 ${tr("Perubahan poin")} <strong>${tanda(RR.poin)}</strong> \u00b7 ${tr("analisis mendalam memakai {a} partai teranalisis",{a:dian})}${RR.lengkap?"":` \u00b7 ${tr("sebagian data tahunan masih ditarik")}`}</p>
     ${journeyHtml}${badgeH}</div>`;
 
   // ===== TREN =====
@@ -3358,7 +3358,7 @@ function laporanLengkap(mode){
     const kecil = basis>0 && basis<MINBASIS, top = kode===faseDampak;
     return `<div class="phase"><div class="phase-name">${nama}<small>${rentang}${kecil?" \u00b7 "+tr("sampel kecil"):""}</small></div>
       <div class="bar"><i class="${top?"warn":""}" style="width:${Math.round(cnt/eMaxC*100)}%"></i></div>
-      <div class="phase-val">${cnt}<small>${val}/100 \u00b7 ${basis} ${tr("langkah")}</small></div></div>`;
+      <div class="phase-val">${cnt}<small>${kecil ? tr("basis {a} langkah \u2014 rate ditahan",{a:basis}) : val+"/100 \u00b7 "+basis+" "+tr("langkah")}</small></div></div>`;
   };
   const namaFase = f => f==="op"?tr("pembukaan"):f==="mid"?tr("permainan tengah"):tr("akhir permainan");
   const fase = eTot===0 ? "" : `<section><p class="eyebrow">${tr("Di mana kesalahannya")}</p><h2>${tr("Kesalahan serius, per fase")}</h2>
@@ -3374,7 +3374,7 @@ function laporanLengkap(mode){
   // ===== KEKUATAN / KELEMAHAN =====
   const rowKV=(k,v,warna)=>`<tr><td>${k}</td><td class="num"${warna?` style="color:${warna}"`:""}>${v}</td></tr>`;
   const kekuatan = `<div class="lcard"><h3 style="font-family:var(--serif);margin:0 0 4px;color:var(--navy)">${tr("Kekuatan nyata")}</h3><p class="cap">${tr("Dihitung, bukan dikelompokkan teks")}</p>
-    <table class="lap">${rowKV(tr("Partai tanpa kesalahan serius"), bersih+" / "+dian)}${rowKV(tr("Partai akurasi \u2265 85%"), akur85+" / "+games.length)}${rowKV(tr("Menang lawan rating 1400+"), menang1400)}${deltaLow!=null?rowKV(tr("Selisih rating dari titik terendah"), tanda(deltaLow), deltaLow>=0?"#2e7d32":"#b23"):""}</table></div>`;
+    <table class="lap">${rowKV(tr("Partai tanpa kesalahan serius"), bersih+" / "+dian+" "+tr("teranalisis"))}${rowKV(tr("Partai akurasi \u2265 85%"), akur85+" / "+games.length+" "+tr("partai"))}${rowKV(tr("Menang lawan rating 1400+"), menang1400)}${deltaLow!=null?rowKV(tr("Selisih rating dari titik terendah"), tanda(deltaLow), deltaLow>=0?"#2e7d32":"#b23"):""}</table></div>`;
   const kelemahan = `<div class="lcard"><h3 style="font-family:var(--serif);margin:0 0 4px;color:var(--navy)">${tr("Kelemahan nyata")}</h3><p class="cap">${tr("Titik yang paling menguras poin")}</p>
     <table class="lap">${rowKV(tr("Langkah salah dimainkan < 5 detik"), cepatSalah, "#b23")}${rowKV(tr("Kesalahan pembukaan (12 langkah pertama)"), opErr, "#b23")}${rowKV(tr("Partai dengan \u2265 8 kesalahan serius"), arena8, "#b23")}</table></div>`;
   const kv = dian===0 ? "" : `<section><p class="eyebrow">${tr("Neraca")}</p><h2>${tr("Kekuatan & kelemahan, dihitung ulang")}</h2><div class="two">${kekuatan}${kelemahan}</div></section>`;
@@ -3440,9 +3440,10 @@ function laporanLengkap(mode){
 
   // ── Repertoar / pembukaan (seluruh partai periode, termasuk arsip) ──
   const _op={}; games.forEach(x=>{ const nm=x.g.opening; if(!nm)return; const o=_op[nm]||(_op[nm]={m:0,k:0,r:0,w:{m:0,k:0,r:0},b:{m:0,k:0,r:0}}); const res=x.g.res==="M"?"m":x.g.res==="K"?"k":"r"; o[res]++; o[x.g.putih?"w":"b"][res]++; });
-  const _opArr=Object.entries(_op).filter(e=>e[1].m+e[1].k+e[1].r>=2).sort((a,b)=>b[1].k-a[1].k).slice(0,10);
+  const _opSemua=Object.entries(_op).filter(e=>e[1].m+e[1].k+e[1].r>=2).sort((a,b)=>b[1].k-a[1].k);
+  const _opArr=_opSemua.slice(0,14);
   const pembukaan = _opArr.length===0 ? "" : `<section><p class="eyebrow">${tr("Repertoar")}</p><h2>${tr("Pembukaan mana yang menahan hasil")}</h2>
-    <p class="sub">${tr("Diurut dari yang paling sering kalah. Keluarga < 2 partai disembunyikan.")}</p>
+    <p class="sub">${tr("Diurut dari yang paling sering kalah. Keluarga < 2 partai disembunyikan.")}${_opSemua.length>_opArr.length?" "+tr("Menampilkan {a} teratas dari {b} keluarga.",{a:_opArr.length,b:_opSemua.length}):""}</p>
     <table class="lap"><tr><th>${tr("Pembukaan")}</th><th class="num">${tr("Putih M-K-S")}</th><th class="num">${tr("Hitam M-K-S")}</th><th class="num">${tr("Menang")}%</th></tr>
     ${_opArr.map(e=>{const o=e[1],t=o.m+o.k+o.r,wp=Math.round(o.m/t*100);return `<tr><td>${esc(e[0])}</td><td class="num">${o.w.m}-${o.w.k}-${o.w.r}</td><td class="num">${o.b.m}-${o.b.k}-${o.b.r}</td><td class="num" style="color:${wp>=50?"#2e7d32":"#b23"}">${wp}%</td></tr>`;}).join("")}</table></section>`;
 
