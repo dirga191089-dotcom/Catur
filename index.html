@@ -1718,6 +1718,7 @@ function normGames(){
         perPly: pakai,
         rata: ada.length ? ada.reduce((a,b)=>a+b,0) / ada.length : null,
         cepat: ada.filter(v => v < CEPAT).length,
+        lambat: ada.filter(v => v >= 20).length,
         total: ada.length,
         kontrol: g.clock.initial || null,
       };
@@ -1725,23 +1726,36 @@ function normGames(){
 
     let blunder = null, evalSeri = null;
     if(Array.isArray(g.analysis) && g.analysis.length){
-      blunder = { op:0, mid:0, eg:0, blunder:0, mistake:0, inaccuracy:0, cepatSalah:0, dalamSalah:0, gratis:0 };
+      blunder = { op:0, mid:0, eg:0, blunder:0, mistake:0, inaccuracy:0, cepatSalah:0, dalamSalah:0, gratis:0,
+                  mvOp:0, mvMid:0, mvEg:0, lvOp:0, lvMid:0, lvEg:0, abaikan:0, cepatHidup:0, lambatHidup:0 };
       evalSeri = [];
+      /* HIDUP: hanya hitung kesalahan bila posisi SEBELUM langkah masih diperebutkan
+         (|eval| < 3.00 bidak). Blunder saat sudah -8 tidak mengubah apa pun. */
+      const HIDUP = 300;
+      const evPly = g.analysis.map(a => !a ? null
+        : (a.mate != null ? (a.mate > 0 ? 1000 : -1000)
+        : (a.eval != null ? Math.max(-1000, Math.min(1000, a.eval)) : null)));
       g.analysis.forEach((a, ply) => {
         if(!a) return;
-        // Kurva eval dari sudut pandang ANAK (positif = anak unggul).
-        let ev = a.mate != null ? (a.mate > 0 ? 1000 : -1000)
-               : (a.eval != null ? Math.max(-1000, Math.min(1000, a.eval)) : null);
+        const ev = evPly[ply];
         if(ev != null) evalSeri.push(isW ? ev : -ev);
+        if(((ply % 2 === 0) === isW) === false) return;   // hanya langkah anak
+        const mv = Math.floor(ply/2) + 1;
+        const F = mv <= 12 ? "Op" : mv <= 30 ? "Mid" : "Eg";
+        blunder["mv"+F]++;
+        const evSeb = ply > 0 ? evPly[ply-1] : 0;         // eval SEBELUM langkah anak
+        const hidup = evSeb == null || Math.abs(evSeb) < HIDUP;
+        const dt = waktu && waktu.perPly ? waktu.perPly[ply] : null;
+        if(hidup){
+          blunder["lv"+F]++;
+          if(dt != null){ if(dt < CEPAT) blunder.cepatHidup++; else if(dt >= 20) blunder.lambatHidup++; }
+        }
         if(!a.judgment) return;
-        if(((ply % 2 === 0) === isW) === false) return;
         const nm = a.judgment.name;
         if(nm === "Inaccuracy"){ blunder.inaccuracy++; return; }
+        if(!hidup){ blunder.abaikan++; return; }          // posisi sudah selesai: tidak dihitung
         if(nm === "Blunder") blunder.blunder++; else blunder.mistake++;
-        const mv = Math.floor(ply/2) + 1;
-        blunder[mv <= 12 ? "op" : mv <= 30 ? "mid" : "eg"]++;
-        // Kesalahan yang dimainkan TANPA berpikir vs setelah berpikir panjang.
-        const dt = waktu && waktu.perPly ? waktu.perPly[ply] : null;
+        blunder[F === "Op" ? "op" : F === "Mid" ? "mid" : "eg"]++;
         if(dt != null){ if(dt < CEPAT) blunder.cepatSalah++; else if(dt >= 20) blunder.dalamSalah++; }
       });
       if(!evalSeri.length) evalSeri = null;
@@ -3276,14 +3290,15 @@ function laporanLengkap(mode){
 
   // metrik editorial dari partai periode
   let eOp=0,eMid=0,eEg=0, mOp=0,mMid=0,mEg=0;
-  let bersih=0, akur85=0, menang1400=0, cepatSalah=0, arena8=0, opErr=0, dian=0;
+  let bersih=0, akur85=0, menang1400=0, cepatSalah=0, arena8=0, opErr=0, dian=0, abaikanT=0;
   games.forEach(x=>{ const b=x.g.blunder;
-    if(b){ dian++; eOp+=b.op||0; eMid+=b.mid||0; eEg+=b.eg||0; cepatSalah+=b.cepatSalah||0; opErr+=b.op||0;
+    if(b){ dian++; eOp+=b.op||0; eMid+=b.mid||0; eEg+=b.eg||0; cepatSalah+=b.cepatSalah||0; opErr+=b.op||0; abaikanT+=b.abaikan||0;
       const serius=(b.blunder||0)+(b.mistake||0); if(serius===0) bersih++; if(serius>=8) arena8++; }
     if(x.g.acc!=null && x.g.acc>=85) akur85++;
     if(x.g.res==="M" && x.g.oppRating>=1400) menang1400++;
-    const L=x.g.langkah||0, own=Math.ceil(L/2);
-    mOp+=Math.min(own,12); mMid+=Math.max(0,Math.min(own-12,18)); mEg+=Math.max(0,own-30);
+    if(b && b.lvOp!=null){ mOp+=b.lvOp; mMid+=b.lvMid; mEg+=b.lvEg; }   // basis = langkah di posisi yang masih diperebutkan
+    else { const L=x.g.langkah||0, own=Math.ceil(L/2);
+      mOp+=Math.min(own,12); mMid+=Math.max(0,Math.min(own-12,18)); mEg+=Math.max(0,own-30); }
   });
   const per100=(e,m)=> m ? +(e/m*100).toFixed(1) : 0;
   const pOp=per100(eOp,mOp), pMid=per100(eMid,mMid), pEg=per100(eEg,mEg);
@@ -3336,14 +3351,25 @@ function laporanLengkap(mode){
     </div></section>`;
 
   // ===== FASE =====
-  const phaseRow=(nama,rentang,val,cnt,cls)=>`<div class="phase"><div class="phase-name">${nama}<small>${rentang}</small></div><div class="bar"><i class="${cls||""}" style="width:${Math.round(val/pMax*100)}%"></i></div><div class="phase-val">${val}<small>${cnt} ${tr("kesalahan")}</small></div></div>`;
-  const fase = eTot===0 ? "" : `<section><p class="eyebrow">${tr("Di mana kesalahannya")}</p><h2>${tr("Kesalahan per 100 langkah, per fase")}</h2>
-    <p class="sub">${tr("Dinormalkan terhadap jumlah langkah tiap fase \u2014 bukan hitungan mentah. Pembukaan paling mudah diperbaiki lewat hafalan.")}</p>
-    <div class="lcard"><p class="cap">${tr("Kesalahan serius per 100 langkah sendiri")} \u00b7 ${tr("total")} ${eTot}</p>
-      ${phaseRow(tr("Pembukaan"),tr("Langkah 1\u201312"),pOp,eOp,"warn")}
-      ${phaseRow(tr("Tengah"),tr("Langkah 13\u201330"),pMid,eMid,"")}
-      ${phaseRow(tr("Akhir"),tr("Setelah 30"),pEg,eEg,"")}
-    </div></section>`;
+  const MINBASIS=300;
+  const eMaxC=Math.max(eOp,eMid,eEg,1);
+  const faseDampak = eOp>=eMid&&eOp>=eEg ? "op" : eMid>=eEg ? "mid" : "eg";
+  const phaseRow=(kode,nama,rentang,val,cnt,basis)=>{
+    const kecil = basis>0 && basis<MINBASIS, top = kode===faseDampak;
+    return `<div class="phase"><div class="phase-name">${nama}<small>${rentang}${kecil?" \u00b7 "+tr("sampel kecil"):""}</small></div>
+      <div class="bar"><i class="${top?"warn":""}" style="width:${Math.round(cnt/eMaxC*100)}%"></i></div>
+      <div class="phase-val">${cnt}<small>${val}/100 \u00b7 ${basis} ${tr("langkah")}</small></div></div>`;
+  };
+  const namaFase = f => f==="op"?tr("pembukaan"):f==="mid"?tr("permainan tengah"):tr("akhir permainan");
+  const fase = eTot===0 ? "" : `<section><p class="eyebrow">${tr("Di mana kesalahannya")}</p><h2>${tr("Kesalahan serius, per fase")}</h2>
+    <p class="sub">${tr("Hanya kesalahan di posisi yang MASIH DIPEREBUTKAN (|eval| di bawah 3 bidak) \u2014 blunder saat partai sudah selesai tidak dihitung.")}${abaikanT?" "+tr("{a} kesalahan di posisi yang sudah ditentukan dikeluarkan.",{a:abaikanT}):""}
+    ${tr("Batang mengikuti JUMLAH kesalahan (dampak), bukan rate \u2014 rate memenangkan fase dengan sampel terkecil.")}</p>
+    <div class="lcard"><p class="cap">${tr("Jumlah kesalahan \u00b7 rate per 100 langkah \u00b7 basis langkah")} \u00b7 ${tr("total")} ${eTot}</p>
+      ${phaseRow("op",tr("Pembukaan"),tr("Langkah 1\u201312"),pOp,eOp,mOp)}
+      ${phaseRow("mid",tr("Tengah"),tr("Langkah 13\u201330"),pMid,eMid,mMid)}
+      ${phaseRow("eg",tr("Akhir"),tr("Setelah 30"),pEg,eEg,mEg)}
+    </div>
+    <p class="sub" style="margin-top:10px;font-size:11px">${tr("Prioritas berdasarkan dampak: {a}.",{a:namaFase(faseDampak)})} ${(mEg>0&&mEg<MINBASIS)?tr("Basis fase akhir di bawah {a} langkah \u2014 rate-nya belum layak jadi dasar rekomendasi.",{a:MINBASIS}):""}</p></section>`;
 
   // ===== KEKUATAN / KELEMAHAN =====
   const rowKV=(k,v,warna)=>`<tr><td>${k}</td><td class="num"${warna?` style="color:${warna}"`:""}>${v}</td></tr>`;
@@ -3364,12 +3390,12 @@ function laporanLengkap(mode){
     </div></section>`;
 
   // ===== RENCANA (berbasis aturan) =====
-  const faseLemah = (eTot? (pOp>=pMid&&pOp>=pEg?tr("pembukaan"):pMid>=pEg?tr("permainan tengah"):tr("akhir permainan")) : tr("pembukaan"));
+  const faseLemah = eTot ? namaFase(faseDampak) : tr("pembukaan");
   const rek = rencanaPuzzle().rekom.slice(0,2).map(r=>temaNama(r.tema));
   const plan = `<section><div class="plan"><p class="eyebrow">${tr("Rencana")}</p><h2>${tr("Kalau cuma sempat satu, kerjakan nomor 1")}</h2>
     <ol>
       <li><b>${tr("Perkuat {a}.",{a:faseLemah})}</b> ${tr("Fase ini paling rawan per langkah. Latih pola khasnya sampai otomatis.")}</li>
-      ${cepatSalah>0 ? `<li><b>${tr("Aturan 10 detik.")}</b> ${tr("{a} kesalahan dimainkan di bawah 5 detik. Wajib berhenti minimal 10 detik di posisi ramai.",{a:cepatSalah})}</li>` : `<li><b>${tr("Jaga tempo.")}</b> ${tr("Tidak ada langkah gegabah periode ini \u2014 pertahankan.")}</li>`}
+      ${(rCepat!=null&&rLambat!=null&&rCepat>rLambat) ? `<li><b>${tr("Aturan 10 detik.")}</b> ${tr("Langkah cepat salah {a} per 100 (vs {b} saat berpikir lama). Wajib berhenti minimal 10 detik di posisi ramai.",{a:rCepat,b:rLambat})}</li>` : `<li><b>${tr("Latih kalkulasi, bukan tempo.")}</b> ${tr("Langkah cepat tidak lebih rawan daripada langkah lambat \u2014 yang perlu dilatih kedalaman kalkulasi di posisi sulit.")}</li>`}
       <li><b>${tr("Puzzle bertema.")}</b> ${rek.length?tr("Fokus: {a}.",{a:rek.join(", ")}):tr("Lanjutkan kurikulum harian.")}</li>
     </ol></div></section>`;
 
@@ -3388,8 +3414,9 @@ function laporanLengkap(mode){
     <table class="lap"><tr><th>${tr("Tgl")}</th><th>${tr("Lawan & pembukaan")}</th><th class="num">${tr("Hasil")}</th><th class="num">${tr("Akurasi")}</th><th class="num">${tr("Salah")}</th></tr>${rows}</table></section>`;
 
   // ── Waktu berpikir (dari jam partai teranalisis) ──
-  let _ply=0,_cepatPly=0,_tempoSum=0,_tempoN=0,_dalamSalah=0;
-  games.forEach(x=>{ const w=x.g.waktu; if(w){ _ply+=w.total||0; _cepatPly+=w.cepat||0; if(w.rata!=null){_tempoSum+=w.rata;_tempoN++;} } const b=x.g.blunder; if(b) _dalamSalah+=b.dalamSalah||0; });
+  let _ply=0,_cepatPly=0,_tempoSum=0,_tempoN=0,_dalamSalah=0,_cH=0,_lH=0;
+  games.forEach(x=>{ const w=x.g.waktu; if(w){ _ply+=w.total||0; _cepatPly+=w.cepat||0; if(w.rata!=null){_tempoSum+=w.rata;_tempoN++;} } const b=x.g.blunder; if(b){ _dalamSalah+=b.dalamSalah||0; _cH+=b.cepatHidup||0; _lH+=b.lambatHidup||0; } });
+  const rCepat=_cH?+(cepatSalah/_cH*100).toFixed(1):null, rLambat=_lH?+(_dalamSalah/_lH*100).toFixed(1):null;
   const cepatPct=_ply?Math.round(_cepatPly/_ply*100):0;
   const tempoAvg=_tempoN?(_tempoSum/_tempoN).toFixed(1):null;
   const waktu = _ply===0 ? "" : `<section><p class="eyebrow">${tr("Waktu berpikir")}</p><h2>${tr("Seberapa sering melangkah tanpa berpikir")}</h2>
@@ -3397,9 +3424,12 @@ function laporanLengkap(mode){
     <div class="grid3">
       ${cardStat(tr("Tempo rata-rata"), tempoAvg!=null?tempoAvg+"s":"\u2014", tr("per langkah"))}
       ${cardStat(tr("Langkah < 5 detik"), cepatPct+"%", tr("makin kecil makin baik"), cepatPct<=20?"up":"down")}
-      ${cardStat(tr("Salah saat terburu-buru"), cepatSalah, _dalamSalah?tr("vs {a} salah setelah berpikir",{a:_dalamSalah}):tr("langkah < 5 detik yang salah"), cepatSalah===0?"up":"down")}
+      ${cardStat(tr("Salah / 100 langkah cepat"), rCepat!=null?rCepat:"\u2014", rLambat!=null?tr("vs {a} pada langkah lambat",{a:rLambat}):tr("langkah < 5 detik"), (rCepat!=null&&rLambat!=null&&rCepat<=rLambat)?"up":"down")}
     </div>
-    ${cepatSalah>_dalamSalah && cepatSalah>0 ? `<p class="sub" style="margin-top:10px">${tr("Lebih banyak kesalahan datang dari terburu-buru daripada kalkulasi salah \u2014 aturan tempo lebih mendesak daripada latihan taktik.")}</p>` : ""}</section>`;
+    ${(rCepat!=null&&rLambat!=null) ? `<p class="sub" style="margin-top:10px">${rCepat>rLambat
+      ? tr("Per 100 langkah, langkah cepat lebih sering salah ({a} vs {b}) \u2014 aturan tempo memang mendesak.",{a:rCepat,b:rLambat})
+      : tr("Per 100 langkah, langkah cepat JUSTRU lebih jarang salah ({a} vs {b}). Hitungan mentah menyesatkan: masalahnya bukan kecepatan, tapi kalkulasi di posisi sulit.",{a:rCepat,b:rLambat})}
+      <br><span style="font-size:11px">${tr("Basis")}: ${_cH} ${tr("langkah cepat")}, ${_lH} ${tr("langkah lambat")} (${tr("posisi masih diperebutkan")}).</span></p>` : ""}</section>`;
 
   // ── Repertoar / pembukaan (seluruh partai periode, termasuk arsip) ──
   const _op={}; games.forEach(x=>{ const nm=x.g.opening; if(!nm)return; const o=_op[nm]||(_op[nm]={m:0,k:0,r:0,w:{m:0,k:0,r:0},b:{m:0,k:0,r:0}}); const res=x.g.res==="M"?"m":x.g.res==="K"?"k":"r"; o[res]++; o[x.g.putih?"w":"b"][res]++; });
