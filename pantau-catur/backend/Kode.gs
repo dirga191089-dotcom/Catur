@@ -2,7 +2,8 @@
  * Pantau Catur: menyamakan data latihan antarperangkat lewat Google Spreadsheet ini.
  *
  * Cara pasang, sekali saja (langkah yang sama ada di tab "Sambungan"):
- *  1. Di spreadsheet, buka Extensions > Apps Script. Hapus isinya, tempel seluruh berkas ini, simpan.
+ *  1. Buka spreadsheet yang punya tab "Sambungan" (jangan membuat spreadsheet baru), lalu Extensions > Apps Script.
+ *     Hapus isinya, tempel seluruh berkas ini, simpan.
  *  2. Deploy > New deployment > Web app. Execute as: Me. Who has access: Anyone. Lalu Deploy.
  *  3. Salin alamat yang berakhiran /exec ke sel kuning di tab "Sambungan".
  *  4. Buka tautan di bawah sel itu dari tiap perangkat.
@@ -31,6 +32,7 @@ function doPost(e) {
   try { m = JSON.parse(e.postData.contents); } catch (x) { return jawab_({ ok: false, pesan: 'Permintaan tidak terbaca' }); }
   try {
     const b = SpreadsheetApp.getActiveSpreadsheet(), r = b.getRangeByName('KUNCI'), kunci = r ? String(r.getValue()).trim() : '';
+    if (!r) return jawab_({ ok: false, kode: 'kunci', pesan: 'Skrip ini terpasang di spreadsheet lain yang tidak punya tab Sambungan. Buka spreadsheet yang punya tab Sambungan, lalu pasang skripnya dari Extensions, Apps Script di sana' });
     if (kunci.length < 16) return jawab_({ ok: false, kode: 'kunci', pesan: 'Kunci di tab Sambungan kosong atau kurang dari 16 karakter' });
     if (m.kunci !== kunci) return jawab_({ ok: false, kode: 'kunci', pesan: 'Kunci tidak cocok. Buka ulang tautan di tab Sambungan' });
     const gembok = LockService.getScriptLock();
