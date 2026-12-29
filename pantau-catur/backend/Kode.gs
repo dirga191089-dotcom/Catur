@@ -48,7 +48,7 @@ function doPost(e) {
 function tukar_(b, m) {
   const s = lembar_(b), kini = Date.now(), n = Math.max(0, s.getLastRow() - 1), isi = n ? s.getRange(2, 1, n, 4).getValues() : [];
   const letak = {}, diterima = {}, bentrok = {}, baru = [];
-  isi.forEach((x, i) => { const k = String(x[0]); if (k && (letak[k] === undefined || Number(x[1]) > Number(isi[letak[k]][1]))) letak[k] = i; });
+  isi.forEach((x, i) => { const k = polos_(x[0]); if (k && (letak[k] === undefined || Number(x[1]) > Number(isi[letak[k]][1]))) letak[k] = i; });
   (m.data || []).forEach(d => {
     if (!d || typeof d.k !== 'string' || !/^[^_]/.test(d.k) || d.k.length > 200 || typeof d.t !== 'number' || typeof d.teks !== 'string') return;
     const i = letak[d.k], ada = i === undefined ? null : Number(isi[i][1]);
@@ -68,7 +68,7 @@ function tukar_(b, m) {
   if (!tahu && m.sidik) beda = sidik_(Object.keys(letak).filter(k => k.charAt(0) !== '_').map(k => k + ':' + Number(isi[letak[k]][1])).sort().join('\n')) !== m.sidik;
   for (let i = 0; i < perlu.length; i++) { const z = Number(isi[letak[perlu[i]]][3]) || 0; if (ambil.length && ukuran + z > PC.kirim) { lagi = true; break; } ukuran += z; ambil.push(perlu[i]); }
   const semua = ambil.length > 8 ? s.getRange(2, 5, n, PC.kolom - 4).getValues() : null;
-  const data = ambil.map(k => { const i = letak[k]; return { k: k, t: Number(isi[i][1]), teks: (semua ? semua[i] : s.getRange(i + 2, 5, 1, PC.kolom - 4).getValues()[0]).join('') }; });
+  const data = ambil.map(k => { const i = letak[k]; return { k: k, t: Number(isi[i][1]), teks: (semua ? semua[i] : s.getRange(i + 2, 5, 1, PC.kolom - 4).getValues()[0]).map(polos_).join('') }; });
   return {
     ok: true, waktu: kini, diterima: Object.keys(diterima), data: data, lagi: lagi, beda: beda,
     hilang: tahu ? Object.keys(tahu).filter(k => letak[k] === undefined) : [], tabel: bacaTabel_(s, isi, letak)
@@ -84,22 +84,28 @@ function tabel_(b, m) {
     if (t.getMaxColumns() < lebar) t.insertColumnsAfter(t.getMaxColumns(), lebar - t.getMaxColumns());
     t.getRange(1, 1, 1, lebar).setValues([x.kepala]);
     if (!lama) { t.setFrozenRows(1); t.getRange(1, 1, 1, lebar).setFontWeight('bold'); t.getRange(2, 1, t.getMaxRows() - 1, 1).setNumberFormat(x.tanggal); }
-    x.bagian.forEach(p => { if (p.baris.length) t.getRange(2 + p.i * PC.perBagian, 1, p.baris.length, lebar).setValues(p.baris.map(r => r.map(z => typeof z === 'string' && z ? "'" + z : z))); });
+    x.bagian.forEach(p => { if (p.baris.length) t.getRange(2 + p.i * PC.perBagian, 1, p.baris.length, lebar).setValues(p.baris.map(r => r.map(teks_))); });
     const sisa = t.getLastRow() - 1 - x.n; if (sisa > 0) t.getRange(x.n + 2, 1, sisa, lebar).clearContent();
     /* kalau tab ini pernah diurutkan dengan tangan, tulisan sebagian jadi berantakan: minta tabel lengkapnya */
     if (!x.lengkap && x.n) { const w = t.getRange(2, 1, x.n, 1).getValues(); for (let i = 1; i < w.length; i++) if (!(w[i][0] >= w[i - 1][0])) { ulang.push(x.nama); break; } }
   });
   if (ulang.length) return { ok: true, ulang: ulang };
   const teks = JSON.stringify(m.catatan), n = Math.max(0, s.getLastRow() - 1), k = n ? s.getRange(2, 1, n, 1).getValues() : [], kini = Date.now(), baris = baris_('_tabel', kini, kini, teks);
-  let i = -1; k.forEach((x, j) => { if (String(x[0]) === '_tabel') i = j; });
+  let i = -1; k.forEach((x, j) => { if (polos_(x[0]) === '_tabel') i = j; });
   if (i < 0) tambah_(s, [baris]); else s.getRange(i + 2, 1, 1, PC.kolom).setValues([baris]);
   return { ok: true };
 }
 
 function bacaTabel_(s, isi, letak) {
   const i = letak._tabel; if (i === undefined) return null;
-  try { return JSON.parse(s.getRange(i + 2, 5, 1, PC.kolom - 4).getValues()[0].join('')); } catch (x) { return null; }
+  try { return JSON.parse(s.getRange(i + 2, 5, 1, PC.kolom - 4).getValues()[0].map(polos_).join('')); } catch (x) { return null; }
 }
+
+/** Teks yang bisa dibaca Sheets sebagai rumus, angka, atau tanggal diberi petik tunggal di depan, supaya tetap teks. */
+function teks_(z) { return typeof z === 'string' && /^[=+\-@'\d]|^(true|false|jan|feb|mar|apr|mei|may|jun|jul|agu|aug|sep|okt|oct|nov|des|dec)/i.test(z) ? "'" + z : z; }
+
+/** Membaca balik tanpa petik tunggal itu. Isi catatan sendiri tidak pernah memuat petik tunggal. */
+function polos_(z) { return String(z).replace(/^'/, ''); }
 
 /** Satu catatan menjadi satu baris: kunci, waktu ubah, waktu terima, panjang, lalu isinya dipotong per sel. */
 function baris_(k, t, kini, teks) {

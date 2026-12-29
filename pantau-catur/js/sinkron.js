@@ -13,8 +13,8 @@ const VERSI_TABEL = 1, PER_BAGIAN = 200, KOLOM = 13, POTONG = 45000, SERVER = 'G
 const ikut = k => !sendiriSaja(k) && k !== 'lembar' && k[0] !== '_' && !/(^|-)contoh(-|$)/.test(k);     // data contoh tidak ikut
 const tunggu = ms => new Promise(r => setTimeout(r, ms));
 
-/* isi catatan sebagai teks ASCII, supaya aman dipotong per sel */
-const ascii = s => s.replace(/[\u007f-\uffff]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4));
+/* isi catatan sebagai teks ASCII tanpa petik tunggal, supaya aman dipotong dan ditulis per sel */
+const ascii = s => s.replace(/['\u007f-\uffff]/g, c => '\\u' + ('000' + c.charCodeAt(0).toString(16)).slice(-4));
 const teksDari = v => ascii(JSON.stringify(v === undefined ? null : v));
 /* sidik jari pendek; hitungannya sama persis dengan sidik_ di Kode.gs */
 function sidik(teks) {
@@ -95,6 +95,7 @@ const PESAN = {
   selection_required: 'Ada lebih dari satu konektor Google Sheets. Pilih salah satu saat Claude bertanya', approval_required: 'Izin belum diberikan. Coba lagi, lalu pilih Allow', not_in_manifest: 'Izin belum diberikan. Coba lagi, lalu pilih Allow', consent_required: 'Izin belum diberikan. Coba lagi, lalu pilih Allow',
   blocked_by_policy: 'Konektor Google Sheets tidak tersedia di tampilan ini', not_granted: 'Konektor Google Sheets tidak tersedia di tampilan ini', capability_disabled: 'Konektor Google Sheets tidak tersedia di tampilan ini', rate_limited: 'Google Sheets sedang membatasi permintaan. Dicoba lagi nanti', response_too_large: 'Datanya terlalu besar untuk sekali ambil'
 };
+const polos = x => String(x === undefined || x === null ? '' : x).replace(/^'/, '');
 const angka = x => Number(String(x === undefined || x === null ? '' : x).replace(/\D/g, '')) || 0;
 const kepalaData = ['kunci', 'diubah', 'diterima', 'panjang'].concat(Array.from({ length: KOLOM - 4 }, (_, i) => 'isi ' + (i + 1)));
 const sel = z => z === '' || z === null || z === undefined ? {} : { userEnteredValue: typeof z === 'number' ? { numberValue: z } : { stringValue: String(z) } };
@@ -131,7 +132,7 @@ function lewatKonektor(mcp, id) {
   }
   /* satu panggilan memuat paling banyak sekitar 900 KB */
   async function tulis(req) { let b = [], n = 0; for (const r of req) { const z = JSON.stringify(r).length; if (b.length && n + z > 900000) { await minta('update_spreadsheet', { requests: b }); b = []; n = 0; } b.push(r); n += z; } if (b.length) await minta('update_spreadsheet', { requests: b }); }
-  async function daftar() { const m = new Map(); (await nilai("'data'!A2:D")).forEach((x, i) => { const k = String(x[0] || ''), t = angka(x[1]), a = m.get(k); if (k && (!a || t > a.t)) m.set(k, { r: i + 2, t, n: angka(x[3]) }); }); return m; }
+  async function daftar() { const m = new Map(); (await nilai("'data'!A2:D")).forEach((x, i) => { const k = polos(x[0]), t = angka(x[1]), a = m.get(k); if (k && (!a || t > a.t)) m.set(k, { r: i + 2, t, n: angka(x[3]) }); }); return m; }
   const tulisData = (D, w) => {
     const lama = w.filter(d => d.r), baru = w.filter(d => !d.r), o = lama.map(d => ({ updateCells: { start: { sheetId: D.id, rowIndex: d.r - 1, columnIndex: 0 }, rows: [barisSel(d.isi)], fields: 'userEnteredValue' } }));
     for (let i = 0; i < baru.length;) { const k = []; let n = 0; while (i < baru.length && (!k.length || n + baru[i].isi[3] < 500000)) { n += baru[i].isi[3]; k.push(barisSel(baru[i++].isi)); } o.push({ appendCells: { sheetId: D.id, rows: k, fields: 'userEnteredValue' } }); }
@@ -154,9 +155,9 @@ function lewatKonektor(mcp, id) {
           if (e.kode !== 'response_too_large') throw e; muatAmbil = Math.max(20000, muatAmbil / 3); if (blok.length > 1) { i -= blok.length; continue; }
           v = [[]]; for (const c of 'EFGHIJKLM') v[0].push(((await nilai("'data'!" + c + blok[0].r))[0] || [''])[0]);                  // satu catatan besar: sel demi sel
         }
-        blok.forEach((b, j) => data.push({ k: b.k, t: b.t, teks: (v[j] || []).join('') })); total += n;
+        blok.forEach((b, j) => data.push({ k: b.k, t: b.t, teks: (v[j] || []).map(polos).join('') })); total += n;
       }
-      let tabel = null; const z = letak.get('_tabel'); if (z) try { tabel = JSON.parse(((await nilai("'data'!E" + z.r + ':M' + z.r))[0] || []).join('')); } catch (e) { /* ditulis ulang nanti */ }
+      let tabel = null; const z = letak.get('_tabel'); if (z) try { tabel = JSON.parse(((await nilai("'data'!E" + z.r + ':M' + z.r))[0] || []).map(polos).join('')); } catch (e) { /* ditulis ulang nanti */ }
       return { diterima: [...diterima], data, lagi: i < perlu.length, hilang: Object.keys(m.tahu).filter(k => !letak.has(k)), tabel };
     },
     async tabel(m) {
