@@ -92,7 +92,7 @@ function lewatSkrip(g) {
 /* ================= jalan 2: konektor Google Sheets di Claude ================= */
 const PESAN = {
   needs_reauth: 'Konektor Google Sheets perlu disambungkan ulang di Settings, Connectors', server_not_connected: 'Konektor Google Sheets belum tersambung di akun Claude ini. Sambungkan di Settings, Connectors', server_not_found: 'Konektor Google Sheets tidak ditemukan di akun Claude ini',
-  selection_required: 'Ada lebih dari satu konektor Google Sheets. Pilih salah satu saat Claude bertanya', approval_required: 'Izin belum diberikan. Tekan Samakan sekarang, lalu izinkan', not_in_manifest: 'Izin belum diberikan. Tekan Samakan sekarang, lalu izinkan', consent_required: 'Izin belum diberikan. Tekan Samakan sekarang, lalu izinkan',
+  selection_required: 'Ada lebih dari satu konektor Google Sheets. Pilih salah satu saat Claude bertanya', approval_required: 'Izin belum diberikan. Coba lagi, lalu pilih Allow', not_in_manifest: 'Izin belum diberikan. Coba lagi, lalu pilih Allow', consent_required: 'Izin belum diberikan. Coba lagi, lalu pilih Allow',
   blocked_by_policy: 'Konektor Google Sheets tidak tersedia di tampilan ini', not_granted: 'Konektor Google Sheets tidak tersedia di tampilan ini', capability_disabled: 'Konektor Google Sheets tidak tersedia di tampilan ini', rate_limited: 'Google Sheets sedang membatasi permintaan. Dicoba lagi nanti', response_too_large: 'Datanya terlalu besar untuk sekali ambil'
 };
 const angka = x => Number(String(x === undefined || x === null ? '' : x).replace(/\D/g, '')) || 0;
@@ -116,10 +116,12 @@ function lewatKonektor(mcp, id) {
     catch (e) { const k = e && e.code || 'lain'; throw new GalatSinkron(k, PESAN[k] || (k === 'tool_error' ? 'Google Sheets menolak: ' + String(e.message || '').replace(/\s+/g, ' ').slice(0, 140) : 'Google Sheets sedang tidak menjawab. Dicoba lagi nanti')); }
     return kupas(r && (r.payload !== undefined ? r.payload : r.structuredContent !== undefined ? r.structuredContent : r.content)) || {};
   };
-  const nilai = async a1 => { const p = await minta('get_values', { range: a1 }); return p.values || p.valueRange && p.valueRange.values || []; };
+  const aneh = () => new GalatSinkron('bentuk', 'Jawaban Google Sheets tidak dikenali');
+  const nilai = async a1 => { const p = await minta('get_values', { range: a1 }), v = p.valueRange || p; if (!v.values && !v.range) throw aneh(); return v.values || []; };
   async function info() {
     if (P) return P; const o = {};
-    for (const s of (await minta('get_spreadsheet', { fields: ['sheets.properties'] })).sheets || []) { const x = s.properties || {}, g = x.gridProperties || {}; o[x.title] = { id: x.sheetId || 0, baris: g.rowCount || 1000, kolom: g.columnCount || 26 }; }
+    const j = await minta('get_spreadsheet', { fields: ['sheets.properties'] }); if (!Array.isArray(j.sheets)) throw aneh();
+    for (const s of j.sheets) { const x = s.properties || {}, g = x.gridProperties || {}; o[x.title] = { id: x.sheetId || 0, baris: g.rowCount || 1000, kolom: g.columnCount || 26 }; }
     if (!o.data) {
       let i = 7001; while (Object.values(o).some(x => x.id === i)) i++;
       await tulis([{ addSheet: { properties: { sheetId: i, title: 'data', gridProperties: { rowCount: 1000, columnCount: KOLOM, frozenRowCount: 1 } } } }, { updateCells: { start: { sheetId: i, rowIndex: 0, columnIndex: 0 }, rows: [barisSel(kepalaData)], fields: 'userEnteredValue' } }, { repeatCell: { range: { sheetId: i, startRowIndex: 1, startColumnIndex: 1, endColumnIndex: 4 }, cell: { userEnteredFormat: { numberFormat: { type: 'NUMBER', pattern: '0' } } }, fields: 'userEnteredFormat.numberFormat' } }]);
@@ -140,7 +142,10 @@ function lewatKonektor(mcp, id) {
     async tukar(m) {
       const D = (await info()).data, letak = await daftar(), diterima = new Set(), bentrok = new Set(), w = [];
       for (const d of m.data) { const a = letak.get(d.k); if (a && a.t !== d.t && a.t !== d.d) { bentrok.add(d.k); continue; } if (!a || a.t !== d.t) w.push({ r: a ? a.r : 0, isi: barisData(d.k, d.t, d.teks) }); diterima.add(d.k); }
-      if (w.length) await tulis(tulisData(D, w));
+      if (w.length) {
+        await tulis(tulisData(D, w)); const kini = await daftar();                  // baca lagi: yang tidak tersimpan, atau keburu ditimpa perangkat lain, tidak dianggap terkirim
+        for (const x of w) { const a = kini.get(x.isi[0]); if (!a) throw new GalatSinkron('tulis', 'Spreadsheet tidak menyimpan catatannya'); if (a.t !== x.isi[1]) { diterima.delete(x.isi[0]); bentrok.add(x.isi[0]); letak.set(x.isi[0], a); } }
+      }
       const perlu = [...letak].filter(([k, a]) => k[0] !== '_' && (bentrok.has(k) || (!diterima.has(k) && m.tahu[k] !== a.t))).map(([k, a]) => Object.assign({ k }, a)).sort((a, b) => a.r - b.r), data = []; let total = 0, i = 0;
       while (i < perlu.length && total < 1500000) {
         const blok = [perlu[i++]]; let n = blok[0].n; while (i < perlu.length && perlu[i].r === blok[blok.length - 1].r + 1 && n + perlu[i].n <= muatAmbil && blok.length < 60) { n += perlu[i].n; blok.push(perlu[i++]); }
