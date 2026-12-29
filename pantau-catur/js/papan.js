@@ -4,12 +4,12 @@
 const { Catur, Notasi } = root;
 const NAMA = Notasi.NAMA_BUAH;
 
-/* gambar buah sebagai gaya, supaya satu gambar dipakai semua papan */
-(function () {
-  const s = document.createElement('style');
-  s.textContent = Object.entries(root.BUAH_SVG).map(([k, v]) => '.b-' + k + '{background-image:url("data:image/svg+xml,' + encodeURIComponent(v).replace(/'/g, '%27') + '")}').join('\n');
-  document.head.appendChild(s);
-})();
+/* gambar buah sebagai gaya, supaya satu gambar dipakai semua papan. Bentuknya bisa diganti di Atur. */
+const SET = root.BUAH_SET, gaya = document.createElement('style'); document.head.appendChild(gaya);
+const bentukBuah = n => SET[n] ? n : 'klasik';
+const gambarBuah = (n, k) => 'url("data:image/svg+xml,' + encodeURIComponent(SET[bentukBuah(n)].svg[k]).replace(/'/g, '%27') + '")';
+const pakaiBuah = n => { gaya.textContent = Object.keys(SET.klasik.svg).map(k => '.b-' + k + '{background-image:' + gambarBuah(n, k) + '}').join('\n'); };
+pakaiBuah();
 const kelas = (w, t) => 'b-' + (w ? 'w' : 'b') + t.toUpperCase();
 const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h !== undefined) e.innerHTML = h; return e; };
 
@@ -134,5 +134,6 @@ Papan.mini = (fen, arah, terakhir) => {
   const c = new Catur(fen), xy = s => { const f = s.charCodeAt(0) - 97, r = s.charCodeAt(1) - 49; return arah === 'b' ? [7 - f, r] : [f, 7 - r]; }, T = (s, k) => { const [x, y] = xy(s); return '<div class="' + k + '" style="transform:translate(' + x * 100 + '%,' + y * 100 + '%)"></div>'; };
   return '<div class="papan mini" aria-hidden="true"><div class="p-sorot">' + (terakhir ? T(terakhir.slice(0, 2), 'sq akhir') + T(terakhir.slice(2, 4), 'sq akhir') : '') + '</div><div class="p-buah">' + c.semua().map(x => T(x.s, 'bd ' + kelas(x.w, x.t))).join('') + '</div></div>';
 };
+Object.assign(Papan, { bentukBuah, gambarBuah, pakaiBuah });
 root.Papan = Papan;
 })(window);
