@@ -86,9 +86,15 @@ const PER = 80;
 const kunciBulan = (u, b) => 'arsip-' + u.toLowerCase() + '-' + b;
 const bulanDari = t => { const d = new Date(t * 1000); return d.getUTCFullYear() + '-' + String(d.getUTCMonth() + 1).padStart(2, '0'); };
 let tembolok = {};
+/* Yang isinya tidak berubah tidak ditulis ulang, supaya tidak ada yang perlu dikirim ke spreadsheet. */
+const tutupBulan = b => { const [y, m] = b.split('-').map(Number); return Date.UTC(y, m, 1) + 36 * 36e5; };
 function simpanBulan(user, bln, partai, tanda) {
-  const k = kunciBulan(user, bln), lama = S().ambil(k + '.0', null), n = Math.max(1, Math.ceil(partai.length / PER));
-  for (let i = 0; i < n; i++) S().taruh(k + '.' + i, Object.assign({ g: partai.slice(i * PER, (i + 1) * PER) }, i ? {} : Object.assign({ n }, tanda)));
+  const k = kunciBulan(user, bln), lama = S().ambil(k + '.0', null), n = Math.max(1, Math.ceil(partai.length / PER)), tutup = tutupBulan(bln), sama = (a, b) => a && JSON.stringify(a.g) === JSON.stringify(b);
+  for (let i = 0; i < n; i++) {
+    const g = partai.slice(i * PER, (i + 1) * PER), a = i ? S().ambil(k + '.' + i, null) : lama;
+    if (sama(a, g) && (i || (a.n === n && ((a.w || 0) > tutup || (tanda.w || 0) <= tutup)))) continue;
+    S().taruh(k + '.' + i, Object.assign({ g }, i ? {} : Object.assign({ n }, tanda)));
+  }
   if (lama && lama.n > n) for (let i = n; i < lama.n; i++) S().hapus(k + '.' + i);
   delete tembolok[user.toLowerCase()];
 }
@@ -123,8 +129,8 @@ async function segarkan(user, opsi) {
   const pilih = ar.slice(-o.bulan).reverse(); let baru = 0, ke = 0;
   for (const b of pilih) {
     ke++;
-    const lama = bacaBulan(u, b), [y, m] = b.split('-').map(Number), tutup = Date.UTC(y, m, 1) + 36 * 36e5;
-    if (lama && lama.tanda.w > tutup && !o.paksa) continue;                 // bulan lampau yang sudah lengkap
+    const lama = bacaBulan(u, b), [y, m] = b.split('-').map(Number);
+    if (lama && lama.tanda.w > tutupBulan(b) && !o.paksa) continue;                 // bulan lampau yang sudah lengkap
     o.lapor('Mengambil partai ' + root.KUR.BULAN[m - 1] + ' ' + y, .08 + .9 * ke / pilih.length);
     const j = await ambil(API + encodeURIComponent(u) + '/games/' + b.replace('-', '/'));
     const g = (j.games || []).map(x => { try { return x.pgn ? dariPGN(x.pgn, u, x) : null; } catch (e) { return null; } }).filter(Boolean);

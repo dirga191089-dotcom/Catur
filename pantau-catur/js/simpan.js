@@ -1,19 +1,21 @@
 /* simpan.js: semua data aplikasi disimpan sebagai pasangan kunci dan isi bercap waktu.
-   Lapisan 1: IndexedDB di perangkat ini. Lapisan 2 (bila ada): basis data halaman Claude,
-   atau Google Apps Script milik sendiri untuk menyamakan laptop dan ponsel.
+   Lapisan 1: IndexedDB di perangkat ini. Lapisan 2 di halaman Claude: basis data halaman itu.
+   Google Spreadsheet milik sendiri diurus sinkron.js.
 
-   Tiap catatan menyimpan { v: isi, t: kapan diubah, kt: t terakhir yang sudah sama dengan awan }.
-   Kalau kt berbeda dari t, perubahannya belum terkirim ("kotor"). Kalau dua perangkat sama-sama
-   mengubah, isinya digabung per hari atau per soal, jadi latihan di ponsel tidak menghapus latihan di laptop. */
+   Tiap catatan menyimpan { v: isi, t: kapan diubah, kt, ks }. kt adalah t terakhir yang sudah sama dengan
+   awan (basis data Claude, atau spreadsheet lewat Apps Script), ks sama untuk spreadsheet lewat konektor.
+   Kalau penanda itu berbeda dari t, perubahannya belum terkirim. Kalau dua perangkat sama-sama mengubah,
+   isinya digabung per hari atau per soal, jadi latihan di ponsel tidak menghapus latihan di laptop. */
 (function (root) {
 'use strict';
-const peta = new Map();          // k -> {v, t, kt}
+const peta = new Map();          // k -> {v, t, kt, ks}
 const pendengar = new Set();
 let idb = null, awan = null, status = { mode: 'lokal', ket: 'Tersimpan di perangkat ini' };
 const antre = new Set(); let menulis = false;
 
 const kabar = (k, asal) => pendengar.forEach(f => { try { f(k, asal); } catch (e) { console.error(e); } });
 const sendiriSaja = k => k === 'gs' || k === 'perangkat';      // hanya berlaku di perangkat ini
+const diAmbilLagi = k => k.startsWith('arsip-');               // besar, dan selalu bisa diambil lagi dari spreadsheet
 const kotor = x => x.kt !== x.t;
 const klon = v => v === undefined || v === null ? null : JSON.parse(JSON.stringify(v));
 
@@ -35,14 +37,14 @@ function idbSemua() {
 function idbTulis(k) {
   const x = peta.get(k);
   if (!idb) { try { if (!k.startsWith('arsip-')) localStorage.setItem('pc:' + k, JSON.stringify(x)); } catch (e) { /* penuh atau diblokir */ } return; }
-  try { idb.transaction('kv', 'readwrite').objectStore('kv').put({ k, v: x.v, t: x.t, kt: x.kt }); } catch (e) { console.warn('IndexedDB', e); }
+  try { idb.transaction('kv', 'readwrite').objectStore('kv').put({ k, v: x.v, t: x.t, kt: x.kt, ks: x.ks }); } catch (e) { console.warn('IndexedDB', e); }
 }
 
 /* ---------- menggabung dua versi yang sama-sama berubah ---------- */
 const gabungKunci = (l, b, pilih) => { const o = Object.assign({}, l); for (const k in b) o[k] = k in o ? pilih(o[k], b[k]) : b[k]; return o; };
-function gabung(k, sini, sana) {
+function gabung(k, sini, sana, f) {
   const [lama, baru] = sini.t >= sana.t ? [sana, sini] : [sini, sana], L = lama.v, B = baru.v, awal = k.split('-')[0];
-  if (awal === 'anak') return sini.kt === undefined ? sana.v : B;             // profil yang baru dibuat di sini kalah dari yang sudah lama dipakai
+  if (awal === 'anak') return sini[f || 'kt'] === undefined && sana.v ? sana.v : B;   // profil yang baru dibuat di sini kalah dari yang sudah lama dipakai
   if (L === null || B === null || typeof L !== 'object' || typeof B !== 'object') return B;
   const banyak = (a, b) => (b.n || 0) >= (a.n || 0) ? b : a, ada = (b, a) => b !== undefined ? b : a;
   switch (awal) {
@@ -53,21 +55,26 @@ function gabung(k, sini, sana) {
     case 'uji': case 'pz': return Object.assign({}, L, B);
     case 'koor': return (L.maks || 0) > (B.maks || 0) ? L : B;
     case 'rs': return banyak(L, B);
-    case 'arsip': return (L.g || []).length > (B.g || []).length ? L : B;
+    case 'arsip': { const a = (sini.v.g || []), b = (sana.v.g || []); return a.length !== b.length ? (a.length > b.length ? sini.v : sana.v) : (sini.v.w || 0) > (sana.v.w || 0) + 9e7 ? sini.v : sana.v; }  // isi sama: pakai yang di awan, supaya tidak bolak-balik
     default: return B;
   }
 }
-/* menerima satu catatan dari awan; hasilnya true bila isi di sini berubah */
-function terima(k, v, t) {
-  const a = peta.get(k), d = { v: klon(v), t: t || 0 };
-  if (!a) { peta.set(k, { v: d.v, t: d.t, kt: d.t }); idbTulis(k); return true; }
-  if (a.t === d.t) { if (kotor(a)) { a.kt = a.t; idbTulis(k); } return false; }
-  if (!kotor(a)) { if (d.t < a.t) return false; peta.set(k, { v: d.v, t: d.t, kt: d.t }); idbTulis(k); return true; }
-  const g = gabung(k, a, d), sama = JSON.stringify(g) === JSON.stringify(d.v);
-  peta.set(k, sama ? { v: d.v, t: d.t, kt: d.t } : { v: g, t: Math.max(a.t, d.t) + 1, kt: d.t }); idbTulis(k); if (!sama && awan) { antre.add(k); kuras(); }
+/* menerima satu catatan dari awan. f adalah penanda awan mana (kt atau ks). Hasilnya true bila isi di sini berubah. */
+function terima(k, v, t, f) {
+  f = f || 'kt'; const a = peta.get(k), d = { v: klon(v), t: t || 0 };
+  const taruhAwan = x => { x[f] = d.t; if (f === 'ks' && diAmbilLagi(k)) x.kt = x.t; peta.set(k, x); idbTulis(k); if (f === 'ks' && awan && kotor(x)) { antre.add(k); kuras(); } };
+  if (!a) { taruhAwan({ v: d.v, t: d.t }); return true; }
+  if (a.t === d.t) { if (a[f] !== a.t) { a[f] = a.t; idbTulis(k); } return false; }
+  if (a[f] === a.t) {                                                          // di sini tidak ada perubahan yang belum terkirim
+    if (d.t < a.t) { if (f === 'ks' || !awan) { a[f] = d.t; idbTulis(k); } return false; }   // awan mundur ke versi lama: kirim lagi yang di sini
+    taruhAwan({ v: d.v, t: d.t, kt: a.kt, ks: a.ks }); return true;
+  }
+  const g = gabung(k, a, d, f), sama = JSON.stringify(g) === JSON.stringify(d.v);
+  taruhAwan(sama ? { v: d.v, t: d.t, kt: a.kt, ks: a.ks } : { v: g, t: Math.max(a.t, d.t) + 1, kt: a.kt, ks: a.ks });
+  if (!sama && f === 'kt' && awan) { antre.add(k); kuras(); }
   return JSON.stringify(g) !== JSON.stringify(a.v);
 }
-const beres = (k, t) => { const x = peta.get(k); if (x) { x.kt = t; idbTulis(k); } };
+const beres = (k, t, f) => { const x = peta.get(k); if (x) { x[f || 'kt'] = t; idbTulis(k); } };
 
 /* ---------- basis data halaman Claude ---------- */
 const idDok = k => k.replace(/[^A-Za-z0-9_\-.~:@+]/g, '_');
@@ -112,57 +119,21 @@ async function kuras() {
   menulis = false;
 }
 
-/* ---------- Google Apps Script milik sendiri (opsional) ----------
-   Selalu ambil dulu, gabungkan, baru kirim yang kotor. */
-let gsTunda = 0, gsJalan = false, gsLagi = false;
-const gsAtur = () => { const x = peta.get('gs'); return x && x.v && x.v.url ? x.v : null; };
-const gsLewati = k => sendiriSaja(k) || k.startsWith('arsip-');                 // partai diambil sendiri oleh tiap perangkat
-const gsTulis = v => { peta.set('gs', { v, t: Date.now() }); idbTulis('gs'); };
-async function gsMinta(g, sejak, data) {
-  let r, j; try { r = await fetch(g.url, { method: 'POST', body: JSON.stringify({ kunci: g.kunci, sejak, data }) }); } catch (e) { throw new Error('Alamatnya tidak bisa dihubungi'); }
-  try { j = await r.json(); } catch (e) { throw new Error('Jawabannya bukan dari Kode.gs. Cek akses Web App: Siapa saja'); }
-  if (!j.ok) throw new Error(j.pesan || 'Ditolak'); return j;
-}
-async function sinkronGS() {
-  const g = gsAtur(); if (!g) return null; if (gsJalan) { gsLagi = true; return null; } gsJalan = true;
-  try {
-    const j = await gsMinta(g, g.sejak || 0, []); let n = 0;
-    for (const d of j.data || []) if (!gsLewati(d.k) && terima(d.k, d.v, d.t)) n++;
-    const kirim = [...peta].filter(([k, x]) => !gsLewati(k) && kotor(x)).map(([k, x]) => ({ k, v: x.v, t: x.t }));
-    for (let i = 0; i < kirim.length; i += 60) { const p = kirim.slice(i, i + 60); await gsMinta(g, j.waktu + 1e9, p); p.forEach(d => beres(d.k, d.t)); }
-    if (gsAtur()) gsTulis(Object.assign({}, gsAtur(), { sejak: j.waktu, terakhir: Date.now(), galat: null }));
-    atur('gs', 'Tersambung ke Google Sheet Anda'); if (n) kabar('*', 'gs');
-    return { ok: true, terima: n, kirim: kirim.length };
-  } catch (e) {
-    const p = String(e.message || e); if (gsAtur()) gsTulis(Object.assign({}, gsAtur(), { galat: p })); atur('gs', 'Sinkronisasi gagal: ' + p); return { ok: false, pesan: p };
-  } finally { gsJalan = false; if (gsLagi) { gsLagi = false; jadwalGS(); } }
-}
-/* sambungan baru: anggap semua catatan di sini belum pernah dikirim. Kalau gagal, pengaturan lama kembali. */
-async function sambungGS(url, kunci) {
-  const lama = gsAtur(), kt = new Map([...peta].map(([k, x]) => [k, x.kt])); gsTulis({ url, kunci, sejak: 0 });
-  for (const [k, x] of peta) if (!gsLewati(k)) x.kt = undefined;
-  const r = await sinkronGS();
-  if (!r || !r.ok) { for (const [k, x] of peta) if (x.kt === undefined) x.kt = kt.get(k); gsTulis(lama); atur(lama ? 'gs' : 'lokal', lama ? 'Tersambung ke Google Sheet Anda' : 'Tersimpan di perangkat ini'); }
-  return r;
-}
-function jadwalGS() { if (!gsAtur()) return; clearTimeout(gsTunda); gsTunda = setTimeout(sinkronGS, 3500); }
-
 function atur(mode, ket) { status = { mode, ket }; kabar('#status', 'lokal'); }
 
 /* ---------- antarmuka ---------- */
 const Simpan = {
   async siap() {
     idb = await bukaIDB();
-    if (idb) for (const x of await idbSemua()) peta.set(x.k, { v: x.v, t: x.t || 0, kt: x.kt });
+    if (idb) for (const x of await idbSemua()) peta.set(x.k, { v: x.v, t: x.t || 0, kt: x.kt, ks: x.ks });
     else try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pc:')) peta.set(k.slice(3), JSON.parse(localStorage.getItem(k))); } } catch (e) { /* diblokir */ }
-    if (gsAtur()) { atur('gs', 'Tersambung ke Google Sheet Anda'); setTimeout(sinkronGS, 1200); }
-    document.addEventListener('visibilitychange', () => { if (gsAtur() && document.visibilityState === 'visible') sinkronGS(); });
   },
-  sambung: sambungClaude, sambungGS, sinkronGS, gabung,
+  sambung: sambungClaude, gabung,
+  dalam: { peta, idbTulis, terima, beres, kabar, atur, sendiriSaja },             // dipakai sinkron.js
   ambil(k, bawaan) { const x = peta.get(k); return x && x.v !== null && x.v !== undefined ? x.v : bawaan; },
   taruh(k, v) {
-    const a = peta.get(k); peta.set(k, { v, t: Math.max(Date.now(), a ? a.t + 1 : 0), kt: a ? a.kt : undefined }); idbTulis(k);
-    if (!sendiriSaja(k)) { if (awan) { antre.add(k); kuras(); } else if (!gsLewati(k)) jadwalGS(); } kabar(k, 'lokal'); return v;
+    const a = peta.get(k); peta.set(k, { v, t: Math.max(Date.now(), a ? a.t + 1 : 0), kt: a ? a.kt : undefined, ks: a ? a.ks : undefined }); idbTulis(k);
+    if (!sendiriSaja(k) && awan) { antre.add(k); kuras(); } kabar(k, 'lokal'); return v;
   },
   hapus(k) { Simpan.taruh(k, null); },
   daftar(awalan) { const o = []; for (const [k, x] of peta) if (k.startsWith(awalan) && x.v !== null && x.v !== undefined) o.push(k); return o; },
@@ -173,9 +144,9 @@ const Simpan = {
     if (!o || o.aplikasi !== 'pantau-catur' || !o.data) throw new Error('Ini bukan berkas cadangan Pantau Catur.'); let n = 0;
     for (const k in o.data) {
       const x = o.data[k], a = peta.get(k); if (!x || typeof x.t !== 'number' || k === 'gs') continue;
-      if (!a || a.v === null || x.t >= a.t) { peta.set(k, { v: x.v, t: a ? Math.max(x.t, a.t + 1) : x.t, kt: a ? a.kt : undefined }); idbTulis(k); if (awan && !sendiriSaja(k)) antre.add(k); n++; }
+      if (!a || a.v === null || x.t >= a.t) { peta.set(k, { v: x.v, t: a ? Math.max(x.t, a.t + 1) : x.t, kt: a ? a.kt : undefined, ks: a ? a.ks : undefined }); idbTulis(k); if (awan && !sendiriSaja(k)) antre.add(k); n++; }
     }
-    kuras(); jadwalGS(); kabar('*', 'impor'); return n;
+    kuras(); kabar('*', 'impor'); return n;
   }
 };
 root.Simpan = Simpan;

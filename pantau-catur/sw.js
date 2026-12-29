@@ -1,10 +1,10 @@
 /* sw.js: menyimpan berkas aplikasi supaya tetap terbuka tanpa internet.
    Data chess.com tidak disimpan di sini; aplikasi menyimpannya sendiri di IndexedDB.
    Kalau berkas aplikasi diganti, naikkan nomor versi di bawah. */
-const VERSI = 'pantau-catur-1';
+const VERSI = 'pantau-catur-2';
 const INTI = ['./', 'manifest.webmanifest', 'css/app.css', 'fonts/archivo.woff2', 'fonts/plexmono.woff2',
   'data/buah.js', 'data/baris.js', 'data/minggu.js', 'data/silabus.js', 'data/soal.js', 'data/akhir.js', 'data/buka.js', 'data/model.js', 'data/contoh.js',
-  'js/catur.js', 'js/kurikulum.js', 'js/simpan.js', 'js/chesscom.js', 'js/statistik.js', 'js/mesin.js', 'js/papan.js', 'js/grafik.js', 'js/latihan.js', 'js/app.js',
+  'js/catur.js', 'js/kurikulum.js', 'js/simpan.js', 'js/sinkron.js', 'js/chesscom.js', 'js/statistik.js', 'js/catatan.js', 'js/mesin.js', 'js/papan.js', 'js/grafik.js', 'js/qr.js', 'js/latihan.js', 'js/app.js',
   'vendor/stockfish-sumber.js', 'ikon/ikon.svg', 'ikon/ikon-192.png', 'ikon/ikon-512.png'];
 const DASAR = new URL('./', self.location).pathname;
 

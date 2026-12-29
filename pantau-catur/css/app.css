@@ -161,4 +161,5 @@ details.lihat{margin-top:10px}details.lihat>summary{cursor:pointer;font-weight:6
 .tab-a{margin-bottom:22px}.baris-f{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center}.baris-f.rapat{flex-wrap:nowrap;gap:8px}.baris-f.rapat .tb{flex:none;padding-inline:11px}
 .cb{display:flex;gap:10px;align-items:flex-start;font-weight:500;min-height:44px;padding-top:8px}.cb input{width:22px;height:22px;min-height:0;margin:0;flex:none;accent-color:var(--biru)}
 .dialog{position:fixed;inset:0;z-index:50;background:rgb(4 14 32/.55);display:grid;place-items:end center;padding:16px}.dialog>div{background:var(--bg);border-radius:14px;padding:22px;width:min(460px,100%);max-height:84vh;overflow:auto}@media(min-width:700px){.dialog{place-items:center}}
+.qr{background:#fff;border:1px solid var(--garis);border-radius:var(--r);padding:8px;margin:16px auto;width:min(280px,100%)}.qr svg{display:block;width:100%;height:auto}
 @media print{.rel,.kepala,.bawah,.kabar,.aksi,.pil,.atas .tb{display:none!important}#app{display:block}#isi{padding:0;max-width:none}.lap{border:0;background:none;padding:0}}

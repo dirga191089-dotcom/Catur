@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<title>Pantau Catur</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0B2545">
+<style>:root{color-scheme:light dark}body{margin:0;min-height:100vh;display:grid;place-content:center;text-align:center;font:400 16px/1.5 system-ui,sans-serif;padding:20px}h1{font-size:24px;margin:0 0 6px}p{margin:0}</style>
+</head>
+<body>
+<div><h1>Pantau Catur</h1><p>Membuka aplikasi versi terbaru.</p></div>
+<noscript>Aplikasi ini membutuhkan JavaScript.</noscript>
+<script>
+/* Tautan sambung lewat halaman ini dulu: kalau perangkat masih menyimpan versi lama, versi barunya dipasang sebelum aplikasi dibuka. */
+(function () {
+  'use strict';
+  var h = location.hash, sudah = false;
+  function buka() { if (!sudah) { sudah = true; location.replace('./' + h); } }
+  setTimeout(buka, 15000);
+  if (!navigator.serviceWorker) return buka();
+  navigator.serviceWorker.getRegistration().then(function (r) {
+    if (!r) return buka();
+    return r.update().catch(function () {}).then(function () {
+      var w = r.installing || r.waiting; if (!w || w.state === 'activated') return buka();
+      w.addEventListener('statechange', function () { if (w.state === 'activated' || w.state === 'redundant') buka(); });
+    });
+  }).catch(buka);
+})();
+</script>
+</body>
+</html>
