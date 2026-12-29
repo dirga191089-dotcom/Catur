@@ -115,7 +115,7 @@ const blBuka = (menit, id, isi) => bl('buka', menit, 'Latih jalur pembukaan', is
 const blModel = (menit, id, isi) => bl('model', menit, 'Partai model: tebak langkah', isi || 'Tutup langkah berikutnya, tebak, lalu bandingkan.', { k: 'model', id });
 const blSendiri = (menit, n) => bl('sendiri', menit, 'Soal dari partaimu sendiri', 'Posisi tempat kamu pernah salah. Cari langkah yang seharusnya.', { k: 'sendiri', n });
 const blUlang = menit => bl('ulang', menit, 'Ulang soal yang jatuh tempo', 'Soal yang pernah salah muncul lagi dengan jarak yang makin panjang.', { k: 'ulang', n: 6 });
-const blMain = (menit, dasar, inc, isi, judul) => bl('main', menit, judul || 'Satu partai ' + dasar + '+' + inc, isi, { k: 'main', dasar, inc }, { auto: 'partai', minTotal: Math.min(25, dasar + inc * 40 / 60) });
+const blMain = (menit, dasar, inc, isi, judul, kali) => bl('main', menit, judul || 'Satu partai ' + dasar + '+' + inc, isi, { k: 'main', dasar, inc }, { auto: 'partai', minTotal: Math.min(25, dasar + inc * 40 / 60), kali: kali || 1 });
 const blBedah = (menit, isi) => bl('bedah', menit, 'Bedah sendiri dulu', isi || 'Tandai tiga momen penting tanpa mesin, tulis pendapatmu, baru jalankan analisis.', { k: 'bedah' });
 const blCatat = (menit, isi) => bl('catat', menit, 'Tulis satu pelajaran', isi || 'Satu kalimat saja: apa yang akan kulakukan berbeda besok.', { k: 'catat' });
 const blBebas = (j, menit, judul, isi) => bl(j, menit, judul, isi, null);
@@ -157,7 +157,7 @@ function harian23(p, jenis, g, pos, kx) {
   }
   if (g.pola === 'taper') switch (jenis) {
     case 'taktik': return { judul: g.n + ' soal dan posisi wajib', blok: [bl('soal', 20, g.n + ' soal, santai', 'Tanpa batas waktu. Tujuannya percaya diri.', { k: 'soal', tema: ['mat2', 'garpu', 'gratis'], n: g.n }), blAkhir(15, g.a, 'Sekali saja untuk tiap posisi.')] };
-    case 'partai': return { judul: 'Satu partai, beban ringan', blok: [blMain(90, 60, 30, g.sel, 'Partai latihan')] };
+    case 'partai': return /15\+10/.test(g.sel) ? { judul: 'Dua partai, beban ringan', blok: [blMain(60, 15, 10, g.sel, 'Dua partai 15+10', 2)] } : { judul: 'Satu partai, beban ringan', blok: [blMain(90, 60, 30, g.sel, 'Partai latihan')] };
     case 'kelas1': return { judul: 'Kelas singkat', blok: [kelas(p, 60, g.k)] };
     case 'buka': return { judul: 'Ulang repertoar', blok: [g.b ? blBuka(25, g.b, 'Tidak ada jalur baru.') : blBebas('siap', 25, 'Persiapan', g.bx)] };
     case 'kelas2': return { judul: 'Ringan', blok: [blBebas('ringan', 60, 'Kegiatan hari ini', g.sab)] };
@@ -166,13 +166,13 @@ function harian23(p, jenis, g, pos, kx) {
   const n = pos.b === 2 ? 5 : 6;
   switch (jenis) {
     case 'taktik': return { judul: g.f, blok: [bl('soal', 5, 'Pemanasan: 5 mat satu langkah', 'Cepat tetapi tetap lihat semua skak.', { k: 'soal', tema: ['mat1'], n: 5 }), ...blSoal(23, g.t), blAkhir(15, g.a, g.ax), blCatat(3)] };
-    case 'partai': return { judul: 'Satu partai panjang, lalu cari kesalahanmu sendiri', blok: [blMain(60, 30, 20, g.sel), blBedah(25), blCatat(5)] };
+    case 'partai': return { judul: 'Dua partai, lalu cari kesalahanmu sendiri', blok: [blMain(60, 15, 10, g.sel, 'Dua partai 15+10', 2), blBedah(25), blCatat(5)] };
     case 'kelas1': return { judul: 'Kelas: ' + g.k.split('.')[0], blok: [kelas(p, 60, g.k), blBebas('pr', 25, 'Pekerjaan rumah', g.pr), blUlang(5)] };
     case 'buka': return { judul: g.b ? 'Pembukaan pekan ini' : 'Menambal repertoar', blok: [g.b ? blBuka(20, g.b) : bl('buka', 20, 'Menambal repertoar', g.bx, { k: 'buka', id: [] }), kx && kx.kelemahan ? kx.kelemahan(15) : blSendiri(15, n), blUlang(7), blCatat(3)] };
     case 'kelas2': return { judul: 'Bedah partai dan partai model', blok: [kelas(p, 75, 'Bedah partai Selasa. Orang tua atau pelatih bertanya: rencanamu apa di sini?'), g.m ? blModel(40, g.m) : blBebas('model', 40, 'Partai model', g.mx), blCatat(5)] };
     case 'panjang': return uji
       ? { judul: 'Ujian akhir bulan', blok: [bl('uji', 60, 'Ujian', g.uji, { k: 'soal', tema: g.t.map(t => t[0]).filter(t => !t.startsWith('lx:')).concat(['campur']).slice(0, 4), n: 20 }), blAkhir(25, g.a, 'Tiap posisi dua kali berturut-turut benar.'), blBebas('rapat', 15, 'Rapat 15 menit dengan orang tua', 'Baca laporan pekan ini. Pilih satu hal untuk bulan depan.')] }
-      : { judul: 'Partai panjang akhir pekan', blok: [blMain(90, 30, 20, 'Partai 30+20 atau turnamen. Ini partai terpenting pekan ini.', 'Partai panjang atau turnamen'), blLawan(20, g.j, aturJam(g.j || '')), blBebas('rapat', 10, 'Rapat 10 menit dengan orang tua', 'Baca laporan pekan ini bersama.')] };
+      : { judul: 'Dua partai akhir pekan', blok: [blMain(90, 15, 10, 'Dua partai 15+10, atau turnamen kalau ada. Ini partai terpenting pekan ini.', 'Dua partai 15+10 atau turnamen', 2), blLawan(20, g.j, aturJam(g.j || '')), blBebas('rapat', 10, 'Rapat 10 menit dengan orang tua', 'Baca laporan pekan ini bersama.')] };
   }
 }
 

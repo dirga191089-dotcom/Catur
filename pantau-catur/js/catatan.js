@@ -21,7 +21,10 @@ function status(a, b, h, partaiHari) {
   if (x && typeof x === 'object') return { ya: x.n >= (x.t || 1), teks: !x.n ? '' : x.n < (x.t || 1) ? x.n + ' dari ' + x.t : x.b !== undefined ? x.b + '/' + x.n : '' };
   const oto = { ya: true, teks: 'otomatis', auto: true };
   if (b.j === 'catat' && hari(a, h).c) return oto;
-  if (b.auto === 'partai' && partaiHari.some(g => g.d && g.d / 60 + g.n * 40 / 60 >= b.minTotal - .5)) return oto;
+  if (b.auto === 'partai') {                                                                   // satu partai yang dua kali lebih panjang dihitung dua
+    const t = b.kali || 1, n = partaiHari.reduce((a, g) => a + (g.d ? Math.floor((g.d / 60 + g.n * 40 / 60) / (b.minTotal - .5)) : 0), 0);
+    if (n >= t) return oto; if (n) return { ya: false, teks: n + ' dari ' + t };
+  }
   if (b.j === 'bedah' && partaiHari.some(g => Simpan.ambil(kunciAn(a, g), null))) return oto;
   return { ya: false };
 }
