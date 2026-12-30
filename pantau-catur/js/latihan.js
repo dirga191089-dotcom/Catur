@@ -130,7 +130,7 @@ function daftarSendiri(a) {
   return o.sort((x, y) => (y.tempo - x.tempo) || (x.kotak - y.kotak) || (y.m.b - x.m.b) || (y.g.t - x.g.t));
 }
 function sendiri(w, a, o, kx) {
-  const D = (o.satu ? daftarSendiri(a).filter(x => x.id === o.satu) : daftarSendiri(a)).slice(0, o.n || 6), ar = arena(w, { judul: 'Soal dari partaimu sendiri', keluar: () => { tamat = true; Mesin.batal('sendiri'); kx.keluar(); } }); let i = 0, benar = 0, tamat = false, mulaiT = 0, salah = 0, kunciT = null;
+  const D = daftarSendiri(a).filter(x => o.satu ? x.id === o.satu : !o.partai || o.partai.includes(x.g.i)).slice(0, o.n || 6), ar = arena(w, { judul: 'Soal dari partaimu sendiri', keluar: () => { tamat = true; Mesin.batal('sendiri'); kx.keluar(); } }); let i = 0, benar = 0, tamat = false, mulaiT = 0, salah = 0, kunciT = null;
   if (!D.length) { ar.papan.innerHTML = Papan.mini(Catur.AWAL); ar.sisi.innerHTML = '<h2>Belum ada kesalahan yang dianalisis</h2><p>Soal di sini diambil dari partaimu di chess.com. Jalankan analisis dulu di menu Partai.</p><div class="aksi">' + tombol('ke', 'Buka Partai', 'utama') + '</div>'; sambung(ar.sisi, { ke: () => { location.hash = '#partai'; } }); return; }
   Mesin.siap().catch(() => {});
   const P = new Papan(ar.papan, { bisa: null, label: 'Papan soal', onLangkah: coba }), ket = (t, k) => { const e = ar.sisi.querySelector('.ket'); if (e) { e.innerHTML = t; e.className = 'ket ' + (k || ''); } };

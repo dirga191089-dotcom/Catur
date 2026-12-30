@@ -117,5 +117,33 @@ function jelaskan(m) {
 const kapital = s => s.charAt(0).toUpperCase() + s.slice(1);
 const NAMA_SALAH = { hilang: 'Buah gratis', taktik: 'Kena taktik', lewat: 'Peluang terlewat', matkena: 'Kena mat', matlewat: 'Mat terlewat', posisi: 'Posisi memburuk' };
 
-root.Mesin = { siap, nilai, main, batal, analisis, jelaskan, peluang, kurva, ambang, angka, teksNilai, NAMA_SALAH, TINGKAT, get gagal() { return gagal; }, get jalan() { return !!kerja; } };
+
+/* ---------- ulasan satu partai: jalannya, momen terpenting, dan satu pelajaran ---------- */
+const ATURAN = {
+  hilang: 'Sebelum jalan, sebutkan buahmu yang tidak dijaga.', taktik: 'Sebelum jalan, cek semua skak dan semua makan milik lawan.', lewat: 'Setelah lawan jalan, tanya dulu: apa yang ia tinggalkan?',
+  matkena: 'Kalau rajamu terbuka, cek semua skak lawan sebelum jalan.', matlewat: 'Saat raja lawan terbuka, hitung semua skak sampai habis.', posisi: 'Bandingkan dua langkah kandidat sebelum memilih.'
+};
+/* jenis kesalahan terbanyak, kesalahan besar dihitung lebih berat */
+function pola(km) { const o = {}; for (const m of km) o[m.j] = (o[m.j] || 0) + m.b + m.l / 100; const j = Object.keys(o).sort((a, b) => o[b] - o[a])[0]; return j ? { j, n: km.filter(m => m.j === j).length, dari: km.length } : null; }
+const cepat = km => { const t = km.filter(m => m.dt !== null && m.dt !== undefined); return { n: t.filter(m => m.dt < 8).length, dari: t.length }; };
+function ulas(g, x) {
+  const sisi = g.w ? 1 : -1, s = x.v.map(v => v * sisi), n = s.length, z = s[n - 1], L = 150, no = i => Math.max(1, Math.ceil(i / 2));
+  const sejak = f => { let i = n; while (i > 0 && f(s[i - 1])) i--; return i < n ? i : null; }, unggul = sejak(v => v >= L), kalah = sejak(v => v <= -L);
+  const puncak = (dari, arah) => { let i = 0; for (let k = 1; k < dari; k++) if (s[k] * arah > s[i] * arah) i = k; return i; };
+  const besar = v => { const a = Math.abs(v); return a > 9000 ? 'ada mat paksa' : a >= 1000 ? 'telak' : 'sekitar ' + Math.round(a / 100) + ' poin'; };
+  const o = [];
+  if (g.h === 1) {
+    if (g.a === 'timeout' && z <= -L) o.push('Menang karena waktu lawan habis, padahal posisinya sedang tertinggal ' + besar(z) + '.');
+    else if (unggul !== null) { const b = puncak(unggul, -1); if (s[b] <= -L) o.push('Sempat tertinggal ' + (Math.abs(s[b]) > 9000 ? 'dan terancam mat' : besar(s[b])) + ' di langkah ' + no(b) + ', lalu berbalik.'); o.push('Unggul terus sejak langkah ' + no(unggul) + '.'); }
+    else o.push('Menang dari posisi yang masih seimbang.');
+  } else if (g.h === 0) {
+    if (g.a === 'timeout' && z >= L) o.push('Kalah karena waktu habis, padahal sedang unggul ' + besar(z) + '.');
+    else if (kalah !== null) { const b = puncak(kalah, 1); if (s[b] >= L) o.push('Sempat unggul' + (s[b] > 9000 ? ' dan punya mat paksa' : ' ' + besar(s[b])) + ' di langkah ' + no(b) + ', lalu lepas.'); o.push('Tertinggal terus sejak langkah ' + no(kalah) + '.'); }
+    else o.push(g.a === 'timeout' ? 'Kalah karena waktu habis di posisi yang masih seimbang.' : 'Kalah dari posisi yang menurut mesin belum kalah.');
+  } else { const a = puncak(n, 1), b = puncak(n, -1); o.push(s[a] >= 300 ? 'Remis, padahal sempat unggul' + (s[a] > 9000 ? ' dan punya mat paksa' : ' ' + besar(s[a])) + ' di langkah ' + no(a) + '.' : s[b] <= -300 ? 'Remis setelah sempat tertinggal ' + (s[b] < -9000 ? 'dan terancam mat' : besar(s[b])) + ' di langkah ' + no(b) + '.' : 'Seimbang hampir sepanjang partai.'); }
+  const p = pola(x.km), c = cepat(x.km);
+  return { cerita: o.join(' '), momen: x.km.slice().sort((a, b) => b.l - a.l).slice(0, 3).sort((a, b) => a.p - b.p), pelajaran: !p ? 'Tidak ada kesalahan berarti. Ulangi cara berpikir yang sama.' : c.n >= 2 && c.n * 2 >= c.dari ? c.n + ' dari ' + c.dari + ' kesalahan dimainkan di bawah 8 detik. Pakai waktunya. ' + ATURAN[p.j] : ATURAN[p.j] };
+}
+
+root.Mesin = { ATURAN, pola, cepat, ulas, siap, nilai, main, batal, analisis, jelaskan, peluang, kurva, ambang, angka, teksNilai, NAMA_SALAH, TINGKAT, get gagal() { return gagal; }, get jalan() { return !!kerja; } };
 })(window);

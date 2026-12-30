@@ -25,7 +25,7 @@ function status(a, b, h, partaiHari) {
     const t = b.kali || 1, n = partaiHari.reduce((a, g) => a + (g.d ? Math.floor((g.d / 60 + g.n * 40 / 60) / (b.minTotal - .5)) : 0), 0);
     if (n >= t) return oto; if (n) return { ya: false, teks: n + ' dari ' + t };
   }
-  if (b.j === 'bedah' && partaiHari.some(g => Simpan.ambil(kunciAn(a, g), null))) return oto;
+  if (b.j === 'bedah' && partaiHari.some(g => { const x = Simpan.ambil(kunciAn(a, g), null); return x && !x.o; })) return oto;   // x.o: dianalisis otomatis, jadi belum tentu dibedah anak
   return { ya: false };
 }
 
